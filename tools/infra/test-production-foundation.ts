@@ -10,6 +10,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { parseEnv } from 'node:util'
+import { readMigrationFiles } from 'drizzle-orm/migrator'
 import { z } from 'zod'
 import type { ActorIdentity } from '../../src/control-plane/contracts'
 import {
@@ -1533,7 +1534,7 @@ function prepareRetainedReleaseSchema() {
   )
   // Bootstrap intentionally creates only the nine control-schema migrations. Expand to
   // the retained release's fourteen-item journal after taking the genuine backup, then
-  // let the shared deployment engine perform the candidate's fourteen-to-sixteen upgrade.
+  // let the shared deployment engine apply the candidate's remaining migrations.
   compose([
     '--profile',
     'deployment',
@@ -1697,9 +1698,12 @@ async function verifyCompleteServerReleases() {
         'SELECT hash,created_at FROM drizzle.__drizzle_migrations ORDER BY created_at',
       ]).stdout.trim()
     const expandedLedger = migrationLedger()
+    const expectedLedger = readMigrationFiles({ migrationsFolder: '/workspace/drizzle' })
+      .map(({ hash, folderMillis }) => `${hash}|${folderMillis}`)
+      .join('\n')
     expect(
-      expandedLedger.split('\n').length === 16,
-      'Candidate did not expand the schema to sixteen migrations',
+      expandedLedger === expectedLedger,
+      'Candidate migration ledger does not match the release migration files',
     )
     const rollback = operationResponseSchema.parse(
       await controlRequest('/api/ops/rollbacks', {
