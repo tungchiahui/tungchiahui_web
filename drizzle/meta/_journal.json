@@ -113,6 +113,13 @@
       "when": 1794462443556,
       "tag": "0015_health_sync_job",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796022854128,
+      "tag": "0016_health_activity",
+      "breakpoints": true
     }
   ]
 }

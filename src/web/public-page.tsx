@@ -830,7 +830,7 @@ async function SpecialPage({
         />
       )
     }
-    case 'weight-loss': {
+    case 'health': {
       return <WeightTracker />
     }
   }
@@ -940,7 +940,7 @@ export async function publicPageMetadata(
         return metadata(t('special.statsTitle'), t('special.statsDescription'))
       case 'tech-footprint':
         return metadata(t('special.techTitle'), t('special.techDescription'))
-      case 'weight-loss':
+      case 'health':
         return metadata(t('special.weightTitle'), t('special.weightDescription'))
     }
   }

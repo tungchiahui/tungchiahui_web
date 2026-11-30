@@ -30,7 +30,7 @@ const pages = [
   'music',
   'start',
   'tech-footprint',
-  'weight-loss',
+  'health',
 ] as const
 const metadataKeys = {
   about: 'about',
@@ -42,7 +42,7 @@ const metadataKeys = {
   music: 'music',
   start: 'start',
   'tech-footprint': 'tech',
-  'weight-loss': 'weight',
+  health: 'weight',
 } as const
 for (const locale of locales) {
   test(`More pages, accessible controls and metadata use ${locale}`, async ({ page }) => {
@@ -83,7 +83,7 @@ for (const locale of locales) {
           'stats',
           'start',
           'tech-footprint',
-          'weight-loss',
+          'health',
         ]) {
           await expect(
             page.locator(
@@ -112,7 +112,7 @@ for (const locale of locales) {
         await expect(
           page.getByRole('button', { name: copy.Personal.login, exact: true }).first(),
         ).toBeVisible()
-      if (slug === 'weight-loss')
+      if (slug === 'health')
         await expect(page.getByText(copy.Health.ownerOnly)).toBeVisible({ timeout: 20000 })
     }
   })

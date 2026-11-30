@@ -3,6 +3,7 @@ import { and, eq, gt, lte, sql } from 'drizzle-orm'
 import { createDatabaseClient } from '../database/client'
 import { accountSessions, accounts, startDatasets } from '../database/schema'
 import type { JsonValue } from '../domain/persistence'
+import { accountSessionSeconds } from './account-session-policy'
 import { ownerDigest } from './owner-password'
 
 export class AccountSessionRepository {
@@ -44,7 +45,7 @@ export class AccountSessionRepository {
         tokenHash: ownerDigest(token),
         accountId,
         credentialVersion: ownerDigest(credentialVersion),
-        expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + accountSessionSeconds * 1000),
       })
     })
     return token

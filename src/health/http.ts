@@ -4,6 +4,8 @@ import type { ControlApiConfiguration } from '../control-plane/configuration'
 import { ownerRequestOriginAllowed } from '../control-plane/owner-http'
 import { FixedWindowRateLimiter } from '../control-plane/rate-limit'
 import { localeSchema } from '../domain/persistence'
+import { healthDay, mealUpdate, shiftDay } from './activity-contracts'
+import type { HealthActivityRepository } from './activity-repository'
 import { healthExchangeSchema, measurementInputSchema } from './contracts'
 import { ownerHealthPlan } from './owner-plan'
 import { HealthConflict, type HealthRepository, HealthSourceProtected } from './repository'
@@ -26,6 +28,7 @@ export function createHealthHttpHandler(
     current(token: string): Promise<{ id: string; role: 'owner' | 'user' } | undefined>
   } | null,
   repository: HealthRepository | null,
+  activity: HealthActivityRepository | null = null,
 ) {
   const limiter = new FixedWindowRateLimiter(120)
   return async (request: IncomingMessage, headers: Headers) => {
@@ -51,6 +54,14 @@ export function createHealthHttpHandler(
       if (!repository) return respond(503, { error: 'health_store_unavailable' })
       const url = new URL(request.url ?? '/', 'http://control-api')
       const path = url.pathname
+      if (path === '/api/ops/health/activity' && request.method === 'GET') {
+        if (!activity) return respond(503, { error: 'health_store_unavailable' })
+        const day = url.searchParams.get('heartDate')
+        if (day !== null)
+          return respond(200, { points: await activity.heartDay(z.iso.date().parse(day)) })
+        return respond(200, await activity.summary())
+      }
+
       if (path === '/api/ops/health/snapshot' && request.method === 'GET') {
         const locale = localeSchema.parse(url.searchParams.get('locale') ?? 'zh-cn')
         const snapshot = await repository.snapshot()
@@ -64,6 +75,19 @@ export function createHealthHttpHandler(
       if (!/^application\/json(?:\s*;.*)?$/i.test(headers.get('content-type') ?? ''))
         return respond(415, { error: 'application_json_required' })
       const body = await readBody(request)
+      if (path === '/api/ops/health/activity/meals' && request.method === 'PUT') {
+        if (!activity) return respond(503, { error: 'health_store_unavailable' })
+        const update = mealUpdate.parse(body)
+        const today = healthDay(new Date())
+        if (
+          update.action !== 'preset' &&
+          (update.date > today || update.date < shiftDay(today, -89))
+        )
+          return respond(400, { error: 'invalid_date' })
+        await activity.saveMeal(update, today)
+        return respond(200, await activity.summary())
+      }
+
       if (path === '/api/ops/health/import' && request.method === 'POST') {
         const input = z
           .object({

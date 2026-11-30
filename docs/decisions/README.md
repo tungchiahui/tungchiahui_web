@@ -56,3 +56,5 @@ ADR 是不可变的历史记录。
 - [0032 — 分级发布验证与组件镜像复用](0032-graded-release-validation-and-component-reuse.md)
 
 - [ADR 0033 — 受审计的 PostgreSQL 镜像定向维护](0033-audited-postgres-image-maintenance.md)
+
+健康中心的活动、饮食记录和浏览器会话见 [ADR 0035](0035-health-activity-food-log-and-browser-session.md)。

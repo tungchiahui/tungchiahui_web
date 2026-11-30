@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { z } from 'zod'
+import { healthDay, shiftDay } from '../../src/health/activity-contracts'
+import { HealthActivityRepository } from '../../src/health/activity-repository'
 import { migrateLegacyTechPayload } from '../../src/personal/legacy-migration'
 import { S3ObjectStorageAdapter } from '../../src/storage/s3-adapter'
 import { verifyPhase5Ingestion } from '../content/test-ingestion'
@@ -347,6 +349,51 @@ async function verifyOpenRestyAndFailureBoundaries(
   }
 }
 
+async function seedHealthWorkouts(connectionString: string) {
+  const now = new Date()
+  const today = healthDay(now)
+  const repository = new HealthActivityRepository(connectionString)
+  try {
+    for (const [daysAgo, sport, sportCode] of [
+      [1, 'biking', 6],
+      [2, 'running', 1],
+      [10, 'biking', 6],
+    ] as const) {
+      const day = shiftDay(today, -daysAgo)
+      const start = Date.parse(`${day}T12:00:00+08:00`) / 1000
+      await repository.save({
+        kind: 'workouts',
+        at: now.toISOString(),
+        partial: false,
+        records: [
+          {
+            start,
+            end: start + 600,
+            offsetSeconds: 28_800,
+            sport,
+            sportCode,
+            durationSeconds: 600,
+            distanceM: 1200,
+            activeKcal: 50,
+            totalKcal: 80,
+            steps: null,
+            avgBpm: 100,
+            maxBpm: 120,
+          },
+        ],
+      })
+    }
+    await repository.save({
+      kind: 'energy',
+      at: now.toISOString(),
+      partial: false,
+      records: [{ date: today, restingKcal: 1700, activeKcal: 400 }],
+    })
+  } finally {
+    await repository.close()
+  }
+}
+
 function runPlaywright(siteBaseUrl: URL) {
   runCommand(process.execPath, [resolve('node_modules/@playwright/test/cli.js'), 'test'], {
     environment: {
@@ -455,6 +502,7 @@ async function run() {
     await verifyPhase10CacheInvalidation(configuration.siteBaseUrl)
     const firstTranslationJobId = await verifyTranslationJobBoundary(configuration.controlApiUrl)
     await verifyProjectPortfolio(configuration.databaseUrl.toString(), configuration.siteBaseUrl)
+    await seedHealthWorkouts(configuration.databaseUrl.toString())
     runPlaywright(configuration.siteBaseUrl)
     await verifyPhase9Translation(configuration.databaseUrl.toString(), firstTranslationJobId)
     const memoryContractDatabase = new URL(configuration.databaseUrl)

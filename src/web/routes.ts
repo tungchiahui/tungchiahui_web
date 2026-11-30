@@ -14,7 +14,7 @@ export const specialPageSlugs = [
   'start',
   'stats',
   'tech-footprint',
-  'weight-loss',
+  'health',
 ] as const
 
 export const specialPageSlugSchema = z.enum(specialPageSlugs)
