@@ -148,6 +148,28 @@ const productionEnvironmentSchema = z
     DEPLOYMENT_REGISTRY_USERNAME: z.string().min(1),
     GITHUB_CONTENT_READ_TOKEN: z.string().optional(),
     GITHUB_CONTENT_REPOSITORY: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+    HEALTH_SYNC_DATABASE_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .url()
+        .refine((value) => {
+          const url = new URL(value)
+          return (
+            url.protocol === 'postgresql:' &&
+            url.username === 'site_health_writer' &&
+            url.hostname === 'postgres' &&
+            url.password.length >= 16
+          )
+        })
+        .optional(),
+    ),
+    HEALTH_SYNC_IMAGE: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .regex(/^sha256:[a-f0-9]{64}$/)
+        .optional(),
+    ),
     OBSERVABILITY_ALERT_WEBHOOK_BEARER_TOKEN: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.string().min(16).optional(),
@@ -213,6 +235,16 @@ const productionEnvironmentSchema = z
   })
   .strict()
   .superRefine((value, context) => {
+    if (
+      (value.HEALTH_SYNC_DATABASE_URL === undefined) !==
+      (value.HEALTH_SYNC_IMAGE === undefined)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Health collector image and DB URL must be configured together',
+        path: ['HEALTH_SYNC_IMAGE'],
+      })
+    }
     if (
       (value.OBSERVABILITY_ALERT_WEBHOOK_URL === undefined) !==
       (value.OBSERVABILITY_ALERT_WEBHOOK_BEARER_TOKEN === undefined)

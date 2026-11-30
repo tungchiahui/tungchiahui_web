@@ -254,7 +254,7 @@ describe('Phase 18 More and music compatibility', () => {
         <WeightTracker />
       </NextIntlClientProvider>,
     )
-    expect(screen.getByRole('heading', { name: '减脂计划与进度记录' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: '个人健康中心' })).toBeVisible()
     expect(screen.queryByRole('textbox', { name: '备注' })).toBeNull()
   })
 })

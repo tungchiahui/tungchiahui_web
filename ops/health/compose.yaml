@@ -1,0 +1,27 @@
+name: tungchiahui-health
+
+services:
+  collector:
+    image: ${HEALTH_SYNC_IMAGE:?health collector image is required}
+    pull_policy: never
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      HEALTH_SYNC_DATABASE_URL: ${HEALTH_SYNC_DATABASE_URL:?health writer database URL is required}
+      HEALTH_MIFIT_BIN: /opt/mifit/bin/mifit
+    volumes:
+      - type: bind
+        source: /var/lib/tungchiahui-health/mifit
+        target: /var/lib/health-sync/.mifit
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:size=32m,mode=1777,noexec,nosuid,nodev
+    networks: [database, egress]
+
+networks:
+  database:
+    external: true
+    name: tungchiahui-production_database
+  egress: {}

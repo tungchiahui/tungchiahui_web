@@ -12,6 +12,7 @@ import {
   type OwnerHealthSnapshot,
 } from '@/health/contracts'
 import { displayMetricDefinitions, displayMetricValue } from '@/health/display-metrics'
+import { HealthActivity } from './health-activity'
 import { HealthMetricAssessment } from './health-assessment'
 import { HealthExchangePanel } from './health-exchange'
 import { HealthNutritionPlan } from './health-nutrition-plan'
@@ -27,6 +28,7 @@ import { useHealthData } from './use-health-data'
 export function WeightTracker() {
   const t = useTranslations('Weight')
   const h = useTranslations('Health')
+  const activity = useTranslations('HealthActivity.Nutrition')
   const locale = useLocale()
   const messages = useMessages()
   const store = useHealthData()
@@ -35,6 +37,14 @@ export function WeightTracker() {
       <header className="py-3 sm:py-5">
         <h1 className="font-bold text-3xl tracking-tight sm:text-4xl">{t('title')}</h1>
         <p className="mt-3 text-muted-foreground text-sm leading-6">{t('intro')}</p>
+        {store.snapshot && (
+          <a
+            className="mt-3 inline-flex text-sm font-medium text-primary underline underline-offset-4"
+            href="#health-food-log"
+          >
+            {activity('jumpToLog')}
+          </a>
+        )}
       </header>
       {store.snapshot ? (
         <NextIntlClientProvider
@@ -147,6 +157,7 @@ function HealthDashboard({
       {snapshot.plan.bodyTargets && (
         <HealthTargetTable targets={snapshot.plan.bodyTargets} records={records} />
       )}
+      <HealthActivity measurements={records} />
       <HealthReview records={records} inspect={inspect} />
       <HealthStagePlan plan={snapshot.plan} records={records} />
       <section id="health-history" className={`${panelClass} min-w-0 space-y-4`}>

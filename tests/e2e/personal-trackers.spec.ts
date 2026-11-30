@@ -94,7 +94,7 @@ test('owner login directly enables both trackers; saves survive reload and healt
   await expect(page.getByRole('spinbutton').first()).toHaveValue('45')
 
   await page.goto('/weight-loss')
-  await expect(page.getByRole('heading', { name: '减脂计划与进度记录' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '个人健康中心' })).toBeVisible()
   await page.getByRole('button', { name: '新增手动记录', exact: true }).click()
   const weight = page.getByRole('spinbutton', { name: '体重 (kg)', exact: true })
   await expect(weight).toBeEnabled()

@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the personal health center every six hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:45:00 Asia/Shanghai
+Persistent=true
+Unit=tungchiahui-health-activity-sync.service
+
+[Install]
+WantedBy=timers.target

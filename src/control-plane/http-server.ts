@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { z } from 'zod'
+import { HealthActivityRepository } from '../health/activity-repository'
 import { createHealthHttpHandler } from '../health/http'
 import { LegacyHealthRepository } from '../health/legacy'
 import { HealthRepository } from '../health/repository'
@@ -341,7 +342,15 @@ export function createControlApiServer(configuration: ControlApiConfiguration) {
   const healthRepository = configuration.databaseUrl
     ? new HealthRepository(configuration.databaseUrl)
     : null
-  const healthHandler = createHealthHttpHandler(configuration, accountSessions, healthRepository)
+  const healthActivity = configuration.databaseUrl
+    ? new HealthActivityRepository(configuration.databaseUrl)
+    : null
+  const healthHandler = createHealthHttpHandler(
+    configuration,
+    accountSessions,
+    healthRepository,
+    healthActivity,
+  )
   const legacyOwnerSessions = configuration.databaseUrl
     ? new OwnerSessionRepository(configuration.databaseUrl)
     : null
@@ -1064,6 +1073,7 @@ export function createControlApiServer(configuration: ControlApiConfiguration) {
         accountSessions?.close(),
         legacyHealth?.close(),
         healthRepository?.close(),
+        healthActivity?.close(),
         legacyOwnerSessions?.close(),
       ])
       musicStorage?.destroy()

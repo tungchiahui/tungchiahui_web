@@ -200,12 +200,15 @@ async function assertRoleBoundary(connectionString: string) {
     }
 
     await client.query('SET ROLE site_app')
+    await expectQueryFailure(client, 'SELECT * FROM health.activity_records')
+    await expectQueryFailure(client, 'SELECT * FROM health.meal_entries')
     await expectQueryFailure(client, 'SELECT * FROM owner_auth.sessions')
     await client.query('SELECT count(*) FROM app.documents')
     await expectQueryFailure(client, 'CREATE EXTENSION hstore')
     await expectQueryFailure(client, "SELECT pg_read_file('postgresql.conf', 0, 1)")
     await client.query('RESET ROLE')
     await client.query('SET ROLE site_content_worker')
+    await expectQueryFailure(client, 'SELECT * FROM health.activity_records')
     await expectQueryFailure(client, 'SELECT * FROM owner_auth.sessions')
     await expectQueryFailure(
       client,

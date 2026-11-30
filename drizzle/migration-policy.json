@@ -130,6 +130,14 @@
       "requiresFreshRecoverableBackup": false,
       "reason": "Add health_sync to the existing PostgreSQL durable application job enum.",
       "recovery": "Retain the additive enum on rollback. The retained privacy release ignores health jobs. Disable health polling until health-capable code is restored."
+    },
+    {
+      "tag": "0016_health_activity",
+      "changeKind": "expand",
+      "risk": "low",
+      "requiresFreshRecoverableBackup": false,
+      "reason": "Adds private Mi Fitness activity snapshots and website nutrition logs alongside existing health records.",
+      "recovery": "Disable the activity collector and leave the additive health tables intact on rollback. Website food logs and settings survive rollback."
     }
   ]
 }

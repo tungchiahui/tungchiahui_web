@@ -40,7 +40,7 @@ const resources: readonly Entry[] = [
     id: 'weightLoss',
     titleKey: 'weightLossTitle',
     descriptionKey: 'weightLossDescription',
-    href: '/weight-loss',
+    href: '/health',
     icon: Weight,
   },
   {

@@ -14,6 +14,16 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: '/weight-loss', destination: '/health', permanent: true },
+      {
+        source: '/:locale(zh-cn|zh-hk|zh-tw|en-us)/weight-loss',
+        destination: '/:locale/health',
+        permanent: true,
+      },
+    ]
+  },
   async rewrites() {
     // The hermetic web development port proxies browser operations to the same
     // independent service. Production routing belongs exclusively to OpenResty.

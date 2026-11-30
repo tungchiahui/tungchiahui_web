@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { LegacyHealthRepository } from '../health/legacy'
 import { startPayloadSchema } from '../start/contracts'
 import { defaultStartPayload } from '../start/defaults'
+import { accountSessionSeconds } from './account-session-policy'
 import type { ApplicationJobRepository } from './application-jobs'
 import type { ControlApiConfiguration } from './configuration'
 import { ownerDatasetUpdateSchema } from './contracts'
@@ -19,7 +20,7 @@ function tokenFrom(headers: Headers) {
   return /^[a-f0-9]{64}$/.test(value) ? value : ''
 }
 function cookie(token: string, production: boolean) {
-  return `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict${production ? '; Secure' : ''}${token ? '' : '; Max-Age=0'}`
+  return `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict${production ? '; Secure' : ''}; Max-Age=${token ? accountSessionSeconds : 0}`
 }
 function originAllowed(headers: Headers, mode: ControlApiConfiguration['mode']) {
   const origin = headers.get('origin')
