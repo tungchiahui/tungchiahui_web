@@ -591,7 +591,9 @@ jobs:
       service_source_sha: ${{ needs.build-service.outputs.source_sha }}
       recovery_source_sha: ${{ needs.build-recovery.outputs.source_sha }}
       postgres_image_digest: ${{ needs.build-postgres.outputs.image_digest }}
+      postgres_source_sha: ${{ needs.build-postgres.outputs.source_sha }}
       pgbouncer_image_digest: ${{ needs.build-pgbouncer.outputs.image_digest }}
+      pgbouncer_source_sha: ${{ needs.build-pgbouncer.outputs.source_sha }}
       recovery_image_digest: ${{ needs.build-recovery.outputs.image_digest }}
       service_image_digest: ${{ needs.build-service.outputs.image_digest }}
     steps:
@@ -633,9 +635,80 @@ jobs:
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
 
+  mirror-tcr:
+    name: mirror-to-hong-kong-tcr (${{ matrix.image }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    permissions:
+      contents: read
+      packages: read
+    concurrency:
+      group: tcr-mirror-${{ matrix.image }}-${{ matrix.sha }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: web
+            sha: ${{ needs.build.outputs.git_sha }}
+            digest: ${{ needs.build.outputs.image_digest }}
+          - image: service
+            sha: ${{ needs.build.outputs.service_source_sha }}
+            digest: ${{ needs.build.outputs.service_image_digest }}
+          - image: recovery
+            sha: ${{ needs.build.outputs.recovery_source_sha }}
+            digest: ${{ needs.build.outputs.recovery_image_digest }}
+          - image: postgres
+            sha: ${{ needs.build.outputs.postgres_source_sha }}
+            digest: ${{ needs.build.outputs.postgres_image_digest }}
+          - image: pgbouncer
+            sha: ${{ needs.build.outputs.pgbouncer_source_sha }}
+            digest: ${{ needs.build.outputs.pgbouncer_image_digest }}
+    steps:
+      - name: Check out the trusted mirror client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Install Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .node-version
+      - name: Install the registry copy tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends skopeo
+          mkdir -p "$RUNNER_TEMP/tcr-tools"
+          curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 \
+            https://github.com/regclient/regclient/releases/download/v0.11.7/regctl-linux-amd64 \
+            --output "$RUNNER_TEMP/tcr-tools/regctl"
+          printf '%s  %s\n' 3737fbbdd791e04e7a831640b681f3397a376498e80e2ad9b1b2d27296f239bc \
+            "$RUNNER_TEMP/tcr-tools/regctl" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/tcr-tools/regctl"
+          echo "$RUNNER_TEMP/tcr-tools" >>"$GITHUB_PATH"
+      - name: Authenticate to GHCR for read-only access
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Authenticate to Tencent Cloud Hong Kong
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
+        with:
+          registry: hkccr.ccs.tencentyun.com
+          username: ${{ secrets.TCR_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD }}
+      - name: Mirror the exact manifest and verify the destination digest
+        env:
+          MIRROR_IMAGE: ${{ matrix.image }}
+          MIRROR_SHA: ${{ matrix.sha }}
+          MIRROR_DIGEST: ${{ matrix.digest }}
+        run: node tools/ci/mirror-release-image.ts
+
   publish:
     name: publish-verified-release
-    needs: build
+    needs: [build, mirror-tcr]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

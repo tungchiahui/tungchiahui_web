@@ -182,3 +182,9 @@ ADR 0028 替代。Cache Table 保存已验证 Blob 与 Parser Version；JSON-onl
 简介来自第一个正文段落。`/cv` 精选、`/projects` 列表和详情共用一份数据。
 项目变更还会刷新四语言 CV，英文记忆单独更新仍只刷新英文。
 维护与上线顺序见 `../development/project-portfolio.md`。
+
+### Blog 与 Wiki 单篇可见性
+
+可选字段 `visibility: private` 要求在官网以站长账号登录后才能读取正文。
+`visibility: public` 和省略字段均为公开。每个 Markdown 单独设置，包括 Wiki 目录的 `index.md`。
+GitHub 仓库照常保留原文。旧链接、搜索和缓存处理见 [ADR 0036](../decisions/0036-article-visibility.md)。

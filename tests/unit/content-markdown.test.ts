@@ -13,6 +13,46 @@ function markdown(frontmatter: readonly string[], body = '# Fixture') {
 }
 
 describe('Legacy-compatible content parsing and routes', () => {
+  it('accepts independent Blog and Wiki visibility and preserves the legacy public default', () => {
+    const wiki = 'content/wiki/Examples'
+    const snapshot = prepareContentSnapshot({
+      sourceCommit,
+      files: [
+        {
+          path: 'content/posts/Example.md',
+          contents: markdown(['title: Blog', 'visibility: private']),
+        },
+        { path: `${wiki}/index.md`, contents: markdown(['title: Index', 'visibility: public']) },
+        { path: `${wiki}/First.md`, contents: markdown(['title: First', 'visibility: private']) },
+        { path: `${wiki}/Second.md`, contents: markdown(['title: Second']) },
+      ],
+    })
+    expect(
+      Object.fromEntries(
+        snapshot.documents.map(({ routePath, rawFrontmatter }) => [
+          routePath,
+          rawFrontmatter.visibility,
+        ]),
+      ),
+    ).toEqual({
+      '/blog/example': 'private',
+      '/wiki/examples': 'public',
+      '/wiki/examples/first': 'private',
+      '/wiki/examples/second': undefined,
+    })
+    expect(() =>
+      prepareContentSnapshot({
+        sourceCommit,
+        files: [
+          {
+            path: `${wiki}/index.md`,
+            contents: markdown(['title: Index', 'visibility: publisher']),
+          },
+        ],
+      }),
+    ).toThrow()
+  })
+
   it('pins the Owner-approved Phase 0 Wiki aliases and Phase 18 Blog aliases', () => {
     expect(legacyContentAliases).toEqual([
       {

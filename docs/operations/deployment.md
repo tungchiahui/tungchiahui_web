@@ -41,7 +41,7 @@ Human-triggered/Retry/指定版本：
 
 未显式提供 `--image-digest` 且没有 `SITE_DEPLOYMENT_IMAGE_DIGEST` 时，CLI 会从
 `SITE_DEPLOYMENT_IMAGE_REPOSITORY`、`DEPLOYMENT_IMAGE_REPOSITORY` 或默认
-`ghcr.io/tungchiahui/tungchiahui_web` 解析 `<sha>` 对应的 Registry Manifest Digest。解析失败时，
+`hkccr.ccs.tencentyun.com/tungchiahui/tungchiahui_web` 解析 `<sha>` 对应的 Registry Manifest Digest。解析失败时，
 Operator 必须手工传入 digest。
 
 自动拉取的幂等键为 `github-publication:<id>`，同一发布的重复检查和进程重启复用同一

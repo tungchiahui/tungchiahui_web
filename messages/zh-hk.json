@@ -9,6 +9,10 @@
     "statusValue": "等待 Phase 2 授權"
   },
   "Web": {
+    "articleAccess": {
+      "title": "此文章需要登入",
+      "description": "請使用頁面頂部的登入入口，登入站長帳戶後即可閱讀。"
+    },
     "loadingPage": "正在載入頁面…",
     "metadataTitle": "TungChiaHui 的個人網站",
     "metadataDescription": "記錄技術實踐、Wiki 知識與個人進展。",

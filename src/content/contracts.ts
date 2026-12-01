@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import { contentTypeSchema, sourceCommitSchema } from '../domain/persistence'
 
+export const contentVisibilitySchema = z.enum(['public', 'private'])
+
 export const contentSourcePathSchema = z
   .string()
   .min(1)

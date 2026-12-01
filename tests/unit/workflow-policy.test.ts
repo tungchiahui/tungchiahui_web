@@ -19,12 +19,19 @@ describe('Phase 15 workflow trigger and credential separation', () => {
 
   it.each([
     {
+      expected:
+        'Publication must require the immutable build and TCR mirror with deployment-metadata permission',
+      replacement: 'needs: build',
+      target: 'needs: [build, mirror-tcr]',
+    },
+    {
       expected: `Missing policy: ${pgbouncerImageReference}`,
       replacement: 'SITE_PGBOUNCER_IMAGE=percona/pgbouncer:latest',
       target: pgbouncerImageReference,
     },
     {
-      expected: 'Publication must be build-gated with deployment-metadata permission',
+      expected:
+        'Publication must require the immutable build and TCR mirror with deployment-metadata permission',
       replacement: 'deployments: read',
       target: 'deployments: write',
     },

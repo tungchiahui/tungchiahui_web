@@ -37,6 +37,10 @@ const nextConfig: NextConfig = {
         headers: Object.entries(browserSecurityHeaders).map(([key, value]) => ({ key, value })),
         source: '/:path*',
       },
+      {
+        headers: [{ key: 'Cache-Control', value: 'private, no-store' }],
+        source: '/:locale(zh-cn|zh-hk|zh-tw|en-us)?/:section(blog|wiki)/:path+',
+      },
     ]
   },
 }

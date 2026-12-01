@@ -39,12 +39,13 @@ import { readCachedSearch } from '@/search/cache'
 import { type SearchResult, searchQuerySchema } from '@/search/contracts'
 import {
   listCachedDocuments,
-  readCachedDocument,
+  readArticleAccess,
   readCachedOwnerDataset,
 } from '@/server/cached-content'
 import { readCachedArticleMarkdown } from '@/server/cached-markdown'
 import { environment } from '@/server/environment'
 import type { PublicDocument, PublicDocumentSummary } from '@/server/public-content'
+import { renderArticleMarkdown } from './article-markdown'
 import { ContactPage } from './contact-page'
 import {
   documentDate,
@@ -651,11 +652,23 @@ async function ArticlePage({
   path,
 }: Readonly<{ context: PublicRouteContext; path: string }>) {
   const t = await getTranslations({ locale: context.locale, namespace: 'Web' })
-  const document = await readCachedDocument(path, context.locale)
-  if (!document) notFound()
+  const access = await readArticleAccess(path, context.locale)
+  if (!access) notFound()
+  if (access.state === 'locked') {
+    return (
+      <section className="article-hero mx-auto max-w-2xl" data-article-locked>
+        <h1 className="font-bold text-3xl">{t('articleAccess.title')}</h1>
+        <p className="mt-4 text-muted-foreground">{t('articleAccess.description')}</p>
+      </section>
+    )
+  }
+  const { document } = access
+  const isPublic = access.state === 'public'
   const [all, rendered] = await Promise.all([
     listCachedDocuments(document.contentType, context.locale),
-    readCachedArticleMarkdown(document, context.locale),
+    isPublic
+      ? readCachedArticleMarkdown(document, context.locale)
+      : renderArticleMarkdown(document, context.locale),
   ])
   const currentWikiGroup =
     document.contentType === 'wiki'
@@ -694,21 +707,23 @@ async function ArticlePage({
 
   const article = (
     <article className="mx-auto max-w-[100rem]" data-article-type={document.contentType}>
-      <script
-        type="application/ld+json"
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON is escaped to prevent closing the script element.
-        dangerouslySetInnerHTML={{
-          __html: serializeStructuredData(
-            articleStructuredData(
-              environment.siteBaseUrl,
-              document,
-              context.locale,
-              localizedTitle,
-              localizeContentText(documentSummary(document) ?? document.title, context.locale),
+      {isPublic && (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON is escaped to prevent closing the script element.
+          dangerouslySetInnerHTML={{
+            __html: serializeStructuredData(
+              articleStructuredData(
+                environment.siteBaseUrl,
+                document,
+                context.locale,
+                localizedTitle,
+                localizeContentText(documentSummary(document) ?? document.title, context.locale),
+              ),
             ),
-          ),
-        }}
-      />
+          }}
+        />
+      )}
       <header className="article-hero">
         <p className="font-medium text-primary text-sm uppercase">{t(document.contentType)}</p>
         <h1 className="mt-3 font-bold text-4xl tracking-tight sm:text-5xl">{localizedTitle}</h1>
@@ -731,11 +746,13 @@ async function ArticlePage({
                 : t('contentStateFallback')}
           </p>
         )}
-        <TrafficMetrics
-          labels={trafficLabels}
-          paths={trafficPaths(document.routePath)}
-          variant="detail"
-        />
+        {isPublic && (
+          <TrafficMetrics
+            labels={trafficLabels}
+            paths={trafficPaths(document.routePath)}
+            variant="detail"
+          />
+        )}
       </header>
       <ArticleReader
         documentNavigation={wikiNavigation}
@@ -902,8 +919,12 @@ export async function publicPageMetadata(
       ...(document ? { document } : {}),
     })
   if (path.startsWith('/blog/') || path.startsWith('/wiki/') || path.startsWith('/projects/')) {
-    const document = await readCachedDocument(path, locale)
-    if (!document) return { title: t('notFoundTitle'), robots: { index: false, follow: true } }
+    const access = await readArticleAccess(path, locale)
+    if (!access) return { title: t('notFoundTitle'), robots: { index: false, follow: true } }
+    if (access.state !== 'public') {
+      return { title: t('articleAccess.title'), robots: { index: false, follow: false } }
+    }
+    const { document } = access
     const sourceDescription = documentSummary(document) ?? document.title
     const description = localizeContentText(sourceDescription, locale)
     const title = localizeContentText(document.title, locale)

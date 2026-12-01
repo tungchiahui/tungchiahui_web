@@ -1,9 +1,10 @@
 import 'server-only'
 
-import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { techFootprintPayloadSchema, weightLossPayloadSchema } from '../control-plane/contracts'
+import { ownerDigest } from '../control-plane/owner-password'
 import { createDatabaseClient } from '../database/client'
 import {
   contentAliases,
@@ -87,6 +88,15 @@ const publicDocumentRowSchema = publicDocumentSchema
   })
 
 export type PublicDocument = Readonly<z.infer<typeof publicDocumentSchema>>
+
+export type RestrictedDocument =
+  | Readonly<{ state: 'locked' }>
+  | Readonly<{ state: 'authorized'; document: PublicDocument }>
+
+const restrictedRowSchema = z.object({
+  document: z.record(z.string(), z.unknown()).nullable(),
+  translation: z.record(z.string(), z.unknown()).nullable(),
+})
 
 export function parsePublicDocument(row: unknown) {
   return Object.freeze(publicDocumentSchema.parse(row))
@@ -220,6 +230,17 @@ export class PublicContentRepository {
     })
   }
 
+  async visibleDocumentIds(ids: readonly string[]) {
+    return this.#client.database.transaction(async (transaction) => {
+      await transaction.execute(sql`SET LOCAL ROLE site_app`)
+      const rows = await transaction
+        .select({ id: documents.id })
+        .from(documents)
+        .where(inArray(documents.id, ids))
+      return new Set(rows.map((row) => row.id))
+    })
+  }
+
   async findByRoute(routePath: string, locale: AppLocale) {
     const validatedRoute = z.string().startsWith('/').min(2).parse(routePath)
     return this.#client.database.transaction(async (transaction) => {
@@ -274,6 +295,50 @@ export class PublicContentRepository {
         .limit(1)
       const resolved = alias[0]
       return resolved ? materializePublicDocument(resolved, locale) : undefined
+    })
+  }
+
+  async findRestrictedByRoute(
+    routePath: string,
+    locale: AppLocale,
+    sessionToken?: string,
+  ): Promise<RestrictedDocument | undefined> {
+    const path = z.string().startsWith('/').min(2).parse(routePath)
+    const sessionDigest = sessionToken ? ownerDigest(sessionToken) : null
+    return this.#client.database.transaction(async (transaction) => {
+      await transaction.execute(sql`SET LOCAL ROLE site_app`)
+      const { rows } = await transaction.execute(sql`
+        SELECT * FROM app.read_restricted_content(${path}, ${locale}::app.locale, ${sessionDigest})
+      `)
+      if (rows[0] === undefined) return undefined
+      const { document, translation } = restrictedRowSchema.parse(rows[0])
+      if (!document) return { state: 'locked' }
+      return {
+        state: 'authorized',
+        document: materializePublicDocument(
+          {
+            contentType: document.content_type,
+            id: document.id,
+            rawFrontmatter: document.raw_frontmatter,
+            rawMarkdown: document.raw_markdown,
+            routePath: document.route_path,
+            sourceHash: document.source_hash,
+            sourcePath: document.source_path,
+            sourceUpdatedAt: document.source_updated_at,
+            title: document.title,
+            localizedMarkdown: translation?.translated_markdown ?? null,
+            localizedLocale: translation?.locale ?? null,
+            localizedSourceHash: translation?.source_hash ?? null,
+            fallbackSegmentCount: translation?.fallback_segment_count ?? null,
+            pendingSegmentCount: translation?.pending_segment_count ?? null,
+            translatedSegmentCount: translation?.translated_segment_count ?? null,
+            translationMemoryHits: translation?.translation_memory_hits ?? null,
+            translatedFields: translation?.translated_fields ?? null,
+            fieldSourceHash: translation?.field_source_hash ?? null,
+          },
+          locale,
+        ),
+      }
     })
   }
 

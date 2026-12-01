@@ -31,24 +31,24 @@ Content Ingestion 应尽量只使受影响的 Cache Key/Route 失效。
 
 | Cache | Owner | Key / Tag | TTL | Invalidation |
 | --- | --- | --- | --- | --- |
-| Article | Next.js Web | Canonical Route；`content:route:<route>` | 无任意 TTL | Change 的当前/旧 Route Tag 与 prefixed/unprefixed Path |
+| 文章可见性与详情 | Next.js Web | Blog/Wiki 每次请求查询，Project 复用 `content:route:<route>` | Blog/Wiki HTTP `no-store` | 公共渲染结果沿用当前/旧 Route Tag |
 | Rendered Article | Next.js Web | 渲染版本 + Locale + Canonical Route + 原文/译文 SHA-256；同一 Route Tag | 无任意 TTL | 同一内容失效 Hook；纯译文变化也使用新 Key |
 | Blog/Wiki List | Next.js Web | Content Type；`content:list:<type>` | 无任意 TTL | 受影响 Content Type Tag 与 List Path |
 | Sitemap XML | Next.js Web | Request-time XML；复用 Blog/Wiki List Tag | 无独立 Route TTL | 同一签名内容失效 Hook；新增、移动、删除无需 Rebuild |
 | Homepage | Next.js Web | `/`、`/zh-cn` Route Cache | 无任意 TTL | 每次非空 Content Change 精确 Revalidate 两条 Home Path |
 | Owner Dataset | Next.js Web | Dataset Key | 无 Data Cache；HTTP no-store | ADR 0021：每次请求读取 PostgreSQL，写后下一次公开读取即为最新版本 |
-| Search Result | Next.js Web | Normalized Query + Locale + Limit；`search:locale:<locale>` | 无任意 TTL | Projection Transaction 成功后失效受影响 Locale Tag；Full Reindex 失效其请求 Locale |
+| Search Result | Next.js Web | Blog/Wiki 及全站搜索实时查询，Project 使用 Query + Locale + Limit | HTTP `no-store` | Project Projection 成功后失效受影响 Locale Tag |
 
-文章 HTML 复用同一 Next Data Cache，以 gzip/base64 缓存、读取时还原；目录元数据仍为 JSON，
+公开文章 HTML 复用同一 Next Data Cache，以 gzip/base64 缓存、读取时还原；目录元数据仍为 JSON，
 避免四 Locale 的高亮 HTML 挤满生产 64MiB tmpfs。列表缓存只保存共享 Schema 派生的摘要和
-导航元数据，Wiki 查询不返回正文，Blog 摘要在填充缓存时计算。React cache 仅做请求内去重，
+导航元数据，Wiki 查询不返回正文，Blog 摘要在填充缓存时计算。Blog 和 Wiki 缓存摘要在送出前按当前公开行过滤。React cache 仅做请求内去重，
 不另建跨请求/跨 Slot 的进程缓存。详见 [`reader-performance.md`](../development/reader-performance.md)。
 
 Content Worker 对严格 Zod Payload 执行 HMAC-SHA256 签名后调用 `/api/internal/revalidate`。Secret 只存在 Server/Worker Environment，不进入 Client Bundle。Endpoint 使 Article/List Tag 和 Home/List/Article 的 zh-CN prefixed/unprefixed Path 失效，并输出不含 Secret 的结构化事件。
 
 Materialization Transaction 与 Side-effect Delivery 之间发生故障时，既有 PostgreSQL `operational_jobs.progress` 保存精确 `side_effects` 输入。Worker Retry 只重放幂等 Hook，不重新 Fetch 或重写已提交正文。这样 Content Publish 不依赖 Next.js Rebuild，同时不会因同 Commit 再摄取成为 No-op 而漏失效。
 
-Phase 10 Search API/Page 的 HTTP Response 对 Edge/OpenResty 使用 `no-store`。Next.js 内部 Search Result Cache 使用 Query/Locale/Limit 精确 Key 和 Locale Tag；Content/Translation 精确 Projection Refresh 或显式 Reindex 成功后才失效对应 Locale。Cache Correctness 不依赖任意 TTL，且不增加 Process-local Cache。
+Phase 10 Search API/Page 的 HTTP Response 对 Edge/OpenResty 使用 `no-store`。Project 搜索缓存使用 Query/Locale/Limit Key 和 Locale Tag。Blog、Wiki 和全站搜索实时执行 PostgreSQL 的公开行策略。Cache Correctness 不依赖任意 TTL，且不增加 Process-local Cache。
 
 ## 静态资源
 

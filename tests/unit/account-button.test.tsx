@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountButton } from '@/components/account-button'
 import { accountSessionResponseSchema } from '@/control-plane/account-contracts'
 
+const refresh = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
+
 const labels = {
   login: 'Sign in',
   logout: 'Sign out',
@@ -18,6 +21,7 @@ const anonymous = { authenticated: false, account: null }
 
 afterEach(() => {
   cleanup()
+  refresh.mockClear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -52,6 +56,7 @@ describe('account session UI', () => {
         expect(screen.queryByRole('button', { name: labels.login })).not.toBeInTheDocument()
         expect(screen.getByRole('alert')).toHaveTextContent(labels.logoutFailed)
         expect(listener).not.toHaveBeenCalled()
+        expect(refresh).not.toHaveBeenCalled()
         fireEvent.click(screen.getByRole('button', { name: 'owner' }))
         await act(async () => {
           await Promise.resolve()
@@ -59,6 +64,7 @@ describe('account session UI', () => {
         expect(screen.getByRole('button', { name: labels.login })).toBeVisible()
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
         expect(listener).toHaveBeenCalledOnce()
+        expect(refresh).toHaveBeenCalledOnce()
       } finally {
         window.removeEventListener('personal-auth-change', listener)
       }

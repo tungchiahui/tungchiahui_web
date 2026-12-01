@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { LegacyHealthRepository } from '../health/legacy'
 import { startPayloadSchema } from '../start/contracts'
 import { defaultStartPayload } from '../start/defaults'
+import { accountSessionCookieName, accountSessionTokenSchema } from './account-contracts'
 import { accountSessionSeconds } from './account-session-policy'
 import type { ApplicationJobRepository } from './application-jobs'
 import type { ControlApiConfiguration } from './configuration'
@@ -9,18 +10,17 @@ import { ownerDatasetUpdateSchema } from './contracts'
 import { verifyAccountPassword } from './owner-password'
 import { FixedWindowRateLimiter } from './rate-limit'
 
-const cookieName = 'site_session'
 function tokenFrom(headers: Headers) {
   const value =
     (headers.get('cookie') ?? '')
       .split(';')
       .map((part) => part.trim())
-      .find((part) => part.startsWith(`${cookieName}=`))
-      ?.slice(cookieName.length + 1) ?? ''
-  return /^[a-f0-9]{64}$/.test(value) ? value : ''
+      .find((part) => part.startsWith(`${accountSessionCookieName}=`))
+      ?.slice(accountSessionCookieName.length + 1) ?? ''
+  return accountSessionTokenSchema.safeParse(value).data ?? ''
 }
 function cookie(token: string, production: boolean) {
-  return `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Strict${production ? '; Secure' : ''}; Max-Age=${token ? accountSessionSeconds : 0}`
+  return `${accountSessionCookieName}=${token}; Path=/; HttpOnly; SameSite=Strict${production ? '; Secure' : ''}; Max-Age=${token ? accountSessionSeconds : 0}`
 }
 function originAllowed(headers: Headers, mode: ControlApiConfiguration['mode']) {
   const origin = headers.get('origin')

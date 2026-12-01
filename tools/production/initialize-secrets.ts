@@ -12,6 +12,7 @@ import {
   createPostgresScramVerifier,
   parsePgbouncerScramUserlist,
 } from '../../src/database/postgres-scram'
+import { tcrReleaseRepository } from '../../src/deployment/image-repositories'
 import { healthReferenceProfileJsonSchema } from '../../src/health/contracts'
 
 const publicJwkSchema = z
@@ -146,6 +147,10 @@ const productionEnvironmentSchema = z
     DATABASE_MIGRATE_URL: z.string().url(),
     DEPLOYMENT_REGISTRY_TOKEN: z.string().min(16),
     DEPLOYMENT_REGISTRY_USERNAME: z.string().min(1),
+    RELEASE_GITHUB_READ_TOKEN: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(16).optional(),
+    ),
     GITHUB_CONTENT_READ_TOKEN: z.string().optional(),
     GITHUB_CONTENT_REPOSITORY: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
     HEALTH_SYNC_DATABASE_URL: z.preprocess(
@@ -243,6 +248,16 @@ const productionEnvironmentSchema = z
         code: 'custom',
         message: 'Health collector image and DB URL must be configured together',
         path: ['HEALTH_SYNC_IMAGE'],
+      })
+    }
+    if (
+      value.TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY === tcrReleaseRepository &&
+      value.RELEASE_GITHUB_READ_TOKEN === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Hong Kong TCR requires a separate GitHub release read token',
+        path: ['RELEASE_GITHUB_READ_TOKEN'],
       })
     }
     if (
@@ -489,7 +504,7 @@ export function createProductionEnvironmentContents(backupIdentity: string, publ
     ['TUNGCHIAHUI_DEPLOYMENT_ARTICLE_PATH', '/blog/2026-09-02-wm-lun-wen-luo-lie'],
     ['TUNGCHIAHUI_DEPLOYMENT_ASSET_PATH', '/docs/ros2/core/index.html'],
     ['TUNGCHIAHUI_DEPLOYMENT_BACKUP_MAX_AGE_SECONDS', '172800'],
-    ['TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY', 'ghcr.io/tungchiahui/tungchiahui_web'],
+    ['TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY', tcrReleaseRepository],
     ['TUNGCHIAHUI_DEPLOYMENT_SEARCH_QUERY', 'ROS2_Control'],
     ['TUNGCHIAHUI_ORIGIN_BIND_ADDRESS', '127.0.0.1'],
     ['TUNGCHIAHUI_ORIGIN_PORT', '3100'],
@@ -536,8 +551,9 @@ export function createProductionEnvironmentContents(backupIdentity: string, publ
     ['BACKUP_OFFSITE_S3_ACCESS_KEY_ID', 'REPLACE_WITH_OFFSITE_BACKUP_ACCESS_KEY'],
     ['BACKUP_OFFSITE_S3_SECRET_ACCESS_KEY', 'REPLACE_WITH_OFFSITE_BACKUP_SECRET_KEY'],
     ['BACKUP_OFFSITE_S3_FORCE_PATH_STYLE', 'false'],
-    ['DEPLOYMENT_REGISTRY_USERNAME', 'REPLACE_WITH_GHCR_USERNAME'],
-    ['DEPLOYMENT_REGISTRY_TOKEN', 'REPLACE_WITH_GHCR_PACKAGE_READ_TOKEN'],
+    ['DEPLOYMENT_REGISTRY_USERNAME', 'REPLACE_WITH_TCR_PULL_USERNAME'],
+    ['DEPLOYMENT_REGISTRY_TOKEN', 'REPLACE_WITH_TCR_PULL_PASSWORD'],
+    ['RELEASE_GITHUB_READ_TOKEN', 'REPLACE_WITH_GITHUB_RELEASE_READ_TOKEN'],
     ['PGBOUNCER_USERLIST_BASE64', encodeBase64(pgbouncerUserlist)],
   ])
 }

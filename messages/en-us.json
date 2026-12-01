@@ -9,6 +9,10 @@
     "statusValue": "Awaiting Phase 2 authorization"
   },
   "Web": {
+    "articleAccess": {
+      "title": "Sign in to read this article",
+      "description": "Use the sign-in button at the top of this page to continue with the site owner's account."
+    },
     "loadingPage": "Loading page…",
     "metadataTitle": "TungChiaHui's Personal Website",
     "metadataDescription": "Technical practice, wiki knowledge, and personal progress.",
