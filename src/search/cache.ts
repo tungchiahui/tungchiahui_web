@@ -16,15 +16,13 @@ function getSearchRepository() {
 
 export async function readCachedSearch(input: unknown) {
   const request = searchRequestSchema.parse(input)
+  // A previously cached snippet can outlive a public-to-private sync. Queries
+  // that can return Blog or Wiki rows always use the current database policy.
+  if (request.contentType !== 'project') return getSearchRepository().search(request)
+
   const cached = await unstable_cache(
     () => getSearchRepository().search(request),
-    [
-      'public-search',
-      request.locale,
-      request.contentType ?? 'all',
-      request.query,
-      String(request.limit),
-    ],
+    ['public-search', request.locale, request.contentType, request.query, String(request.limit)],
     { revalidate: false, tags: [searchLocaleCacheTag(request.locale)] },
   )()
   return Object.freeze(cached.map((result) => Object.freeze(searchResultSchema.parse(result))))

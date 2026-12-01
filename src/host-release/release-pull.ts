@@ -6,6 +6,7 @@ import {
   listInfrastructureOperations,
   startInfrastructureOperation,
 } from '../control-plane/control-state'
+import { ghcrReleaseRepository } from '../deployment/image-repositories'
 import type { HostSettings } from './contracts'
 import { hostControlPath } from './coordinator'
 import { readHostEnvironment } from './provision'
@@ -64,12 +65,23 @@ export async function pollPublishedRelease(
   writeReleasePull(path, { phase: 'checking' }, now)
   try {
     const environment = readHostEnvironment({ settings })
+    // Older GHCR hosts used their package reader for GitHub metadata as well.
+    // Do not send a TCR credential to the GitHub API.
+    const githubToken = z
+      .string()
+      .min(1)
+      .parse(
+        environment.RELEASE_GITHUB_READ_TOKEN ||
+          (environment.TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY === ghcrReleaseRepository
+            ? environment.DEPLOYMENT_REGISTRY_TOKEN
+            : undefined),
+      )
     const read = async (endpoint: string): Promise<unknown> => {
       const response = await request(
         `https://api.github.com/repos/${releaseRepository}/${endpoint}`,
         {
           headers: {
-            Authorization: `Bearer ${z.string().min(1).parse(environment.DEPLOYMENT_REGISTRY_TOKEN)}`,
+            Authorization: `Bearer ${githubToken}`,
             Accept: 'application/vnd.github+json',
           },
           signal: AbortSignal.timeout(15000),

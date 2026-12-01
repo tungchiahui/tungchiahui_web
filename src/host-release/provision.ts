@@ -18,13 +18,18 @@ import { dirname, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { z } from 'zod'
 import { validateProductionEnvironmentContents } from '../../tools/production/initialize-secrets'
+import { ghcrReleaseRepository, tcrReleaseRepository } from '../deployment/image-repositories'
 import {
   independentServices,
   type ProvisionRequest,
   provisionRequestSchema,
   topologyFiles,
 } from './contracts'
-import { bindPgBouncerImage, pgbouncerImagePlaceholder } from './pgbouncer-image'
+import {
+  bindPgBouncerImage,
+  pgbouncerImageForRepository,
+  pgbouncerImagePlaceholder,
+} from './pgbouncer-image'
 
 const environmentSchema = z.record(z.string(), z.string())
 const containerSchema = z
@@ -406,6 +411,21 @@ export function provisionHost(input: ProvisionRequest) {
       if (!request.pgbouncerImage)
         throw new Error('Source bootstrap requires a patched immutable PgBouncer image')
       contents = bindPgBouncerImage(contents, request.pgbouncerImage)
+    }
+    if (
+      file === 'compose.yaml' &&
+      request.recoveryImage.startsWith(`${tcrReleaseRepository}-recovery@`)
+    ) {
+      const sourceImage = contents
+        .split('\n')
+        .map((line) => line.trim())
+        .find((line) => line.startsWith(`image: ${ghcrReleaseRepository}-pgbouncer@sha256:`))
+        ?.slice('image: '.length)
+      if (sourceImage)
+        contents = contents.replace(
+          sourceImage,
+          pgbouncerImageForRepository(sourceImage, tcrReleaseRepository),
+        )
     }
     const rewritten = writeHostFile(join(settings.configRoot, file), contents, 0, gid, 0o640)
     changed += Number(rewritten)

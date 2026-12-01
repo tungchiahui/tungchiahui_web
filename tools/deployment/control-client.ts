@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
+import { tcrReleaseRepository } from '../../src/deployment/image-repositories'
 
 import { controlRequest, isTransientControlRequestFailure, publicRequest } from '../control/client'
 
@@ -97,7 +98,7 @@ async function confirmCompletedDeployment(sha: string, digest: string) {
 
 type DigestCommandRunner = (executable: string, arguments_: readonly string[]) => string
 
-const defaultImageRepository = 'ghcr.io/tungchiahui/tungchiahui_web'
+const defaultImageRepository = tcrReleaseRepository
 
 function commandOutput(executable: string, arguments_: readonly string[]) {
   return execFileSync(executable, [...arguments_], {

@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+export const accountSessionCookieName = 'site_session'
+export const accountSessionTokenSchema = z.string().regex(/^[a-f0-9]{64}$/)
+
 export const publicAccountSchema = z.object({
   username: z.string().min(1),
   role: z.enum(['owner', 'user']),

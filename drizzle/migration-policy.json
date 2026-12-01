@@ -138,6 +138,14 @@
       "requiresFreshRecoverableBackup": false,
       "reason": "Adds private Mi Fitness activity snapshots and website nutrition logs alongside existing health records.",
       "recovery": "Disable the activity collector and leave the additive health tables intact on rollback. Website food logs and settings survive rollback."
+    },
+    {
+      "tag": "0017_private_content_visibility",
+      "changeKind": "expand",
+      "risk": "medium",
+      "requiresFreshRecoverableBackup": false,
+      "reason": "Adds row-level policies for the public reader and a route-scoped owner read. Preserves the content, translation, alias and search schemas and legacy public default.",
+      "recovery": "Keep database policies on rollback. An older reader can serve public articles from a cold cache. Before any live private publication, both slots must use a visibility-aware release or an older retained slot must be restarted before any rollback."
     }
   ]
 }

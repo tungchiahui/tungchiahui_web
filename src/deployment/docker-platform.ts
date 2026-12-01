@@ -3,7 +3,10 @@ import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 
 import { z } from 'zod'
-import { pgbouncerReleaseImageSchema } from '../host-release/pgbouncer-image'
+import {
+  pgbouncerImageForRepository,
+  pgbouncerReleaseImageSchema,
+} from '../host-release/pgbouncer-image'
 
 import type { DeploymentConfiguration } from './configuration'
 import {
@@ -370,29 +373,20 @@ export class DockerDeploymentPlatform implements DeploymentPlatform {
   async preparePgBouncerImage(input: unknown) {
     const manifest = pgbouncerReleaseImageSchema.parse(input)
     const repository = this.configuration.DEPLOYMENT_IMAGE_REPOSITORY
-    const [imageRepository, digest] = manifest.image.split('@')
-    if (
-      !repository ||
-      imageRepository !== `${repository}-pgbouncer` ||
-      !digest ||
-      !/^sha256:[a-f0-9]{64}$/.test(digest)
-    )
+    if (!repository)
       throw new Error('PgBouncer image must belong to the approved release repository')
+    const reference = pgbouncerImageForRepository(manifest.image, repository)
     const inspect = () =>
-      requestDockerJson(
-        this.socketPath,
-        'GET',
-        `/images/${encodeURIComponent(manifest.image)}/json`,
-      )
+      requestDockerJson(this.socketPath, 'GET', `/images/${encodeURIComponent(reference)}/json`)
     let result = await inspect()
     if (result.status === 404) {
-      await this.pullImage(manifest.image)
+      await this.pullImage(reference)
       result = await inspect()
     }
     if (result.status !== 200) throw new Error('Patched PgBouncer image is unavailable')
     const image = dockerImageSchema.parse(result.body)
     if (
-      !image.RepoDigests?.includes(manifest.image) ||
+      !image.RepoDigests?.includes(reference) ||
       image.Config.Labels?.['org.opencontainers.image.revision'] !== manifest.sha
     )
       throw new Error('PgBouncer image does not match its immutable release manifest')

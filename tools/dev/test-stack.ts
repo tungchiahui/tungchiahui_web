@@ -12,6 +12,7 @@ import { runStorageContract } from '../storage/contract'
 import { verifyPhase9Translation } from '../translation/test-execution'
 import { verifyGitMemoryImport } from '../translation/test-git-memory'
 import { verifyEnglishTitles } from '../translation/test-titles'
+import { verifyContentVisibility } from '../web/test-content-visibility'
 import { verifyProjectPortfolio } from '../web/test-projects'
 import { verifyPhase6Revalidation } from '../web/test-revalidation'
 import { assertDockerPrerequisites, ComposeProject } from './compose'
@@ -502,6 +503,7 @@ async function run() {
     await verifyPhase10CacheInvalidation(configuration.siteBaseUrl)
     const firstTranslationJobId = await verifyTranslationJobBoundary(configuration.controlApiUrl)
     await verifyProjectPortfolio(configuration.databaseUrl.toString(), configuration.siteBaseUrl)
+    await verifyContentVisibility(configuration.databaseUrl.toString(), configuration.siteBaseUrl)
     await seedHealthWorkouts(configuration.databaseUrl.toString())
     runPlaywright(configuration.siteBaseUrl)
     await verifyPhase9Translation(configuration.databaseUrl.toString(), firstTranslationJobId)

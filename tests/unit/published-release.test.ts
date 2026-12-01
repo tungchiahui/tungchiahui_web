@@ -70,6 +70,7 @@ function fixture() {
   initializeControlState(path, 'test')
   initializeHostReleaseState(path)
   vi.spyOn(provision, 'readHostEnvironment').mockReturnValue({
+    TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY: 'ghcr.io/tungchiahui/tungchiahui_web',
     DEPLOYMENT_REGISTRY_TOKEN: 'test-read-token',
   })
   return { settings, path }
@@ -159,6 +160,23 @@ describe('audited server publication pull', () => {
     expect(readReleasePull(path).status.operationId).toBe(claimed.id)
     expect(readReleasePull(path).status.phase).toBe('failed')
   })
+  it('uses only the dedicated GitHub read token for a TCR host', async () => {
+    const { settings, path } = fixture()
+    setReleasePullEnabled(path, true)
+    vi.mocked(provision.readHostEnvironment).mockReturnValue({
+      TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY:
+        'hkccr.ccs.tencentyun.com/tungchiahui/tungchiahui_web',
+      DEPLOYMENT_REGISTRY_TOKEN: 'tcr-test-token',
+      RELEASE_GITHUB_READ_TOKEN: 'github-test-token',
+    })
+    const request = github()
+    await pollPublishedRelease(settings, request)
+    expect(request).toHaveBeenCalled()
+    for (const [, init] of request.mock.calls) {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer github-test-token')
+    }
+  })
+
   it.each([
     { run: { conclusion: 'failure' } },
     { run: { status: 'in_progress', conclusion: null } },

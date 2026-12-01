@@ -15,7 +15,6 @@ import {
 const sourceRowSchema = z.object({
   content_type: contentTypeSchema,
   document_id: z.uuid(),
-  is_deleted: z.boolean(),
   raw_frontmatter: z.record(z.string(), z.json()),
   raw_markdown: z.string(),
   route_path: z.string().startsWith('/'),
@@ -70,7 +69,6 @@ function groupSourceDocuments(rowsInput: readonly unknown[]): readonly SearchSou
   const documents = new Map<string, SearchSourceDocument>()
   for (const rowInput of rowsInput) {
     const row = sourceRowSchema.parse(rowInput)
-    if (row.is_deleted) continue
     const existing = documents.get(row.document_id)
     const translations = existing ? { ...existing.translations } : {}
     if (row.translation_locale !== null && row.translated_markdown !== null) {
@@ -104,7 +102,7 @@ async function readSourceDocuments(client: PoolClient, documentIds?: readonly st
       ? ''
       : (() => {
           parameters.push(documentIds)
-          return `WHERE document.id = ANY($${parameters.length}::uuid[])`
+          return `AND document.id = ANY($${parameters.length}::uuid[])`
         })()
   const result = await client.query(
     `SELECT document.id AS document_id,
@@ -116,7 +114,6 @@ async function readSourceDocuments(client: PoolClient, documentIds?: readonly st
             document.source_hash,
             document.route_path,
             document.source_updated_at,
-            document.is_deleted,
             translation.locale AS translation_locale,
             translation.translated_markdown,
             to_jsonb(translation)->'translated_fields' AS translated_fields,
@@ -126,6 +123,8 @@ async function readSourceDocuments(client: PoolClient, documentIds?: readonly st
        LEFT JOIN app.document_translations AS translation
          ON translation.document_id = document.id
         AND translation.locale IN ('zh-hk', 'zh-tw', 'en-us')
+       WHERE NOT document.is_deleted
+         AND app.document_is_public(document.raw_frontmatter)
        ${documentFilter}
       ORDER BY document.id, translation.locale`,
     parameters,
@@ -221,7 +220,7 @@ export class SearchIndexRepository {
         `DELETE FROM app.search_documents AS search
           USING app.documents AS document
           WHERE search.document_id = document.id
-            AND document.is_deleted
+            AND (document.is_deleted OR NOT app.document_is_public(document.raw_frontmatter))
             AND search.document_id = ANY($1::uuid[])
             AND search.locale = ANY($2::app.locale[])`,
         [documentIds, requestedLocales],

@@ -243,9 +243,9 @@ describe('deployment control client', () => {
     expect(deploymentAttemptIdentity({})).not.toBe(deploymentAttemptIdentity({}))
   })
 
-  it('defaults the manual deployment image repository to GHCR', () => {
+  it('defaults the manual deployment image repository to Hong Kong TCR', () => {
     expect(deploymentImageRepositoryFromEnvironment({ NODE_ENV: 'test' })).toBe(
-      'ghcr.io/tungchiahui/tungchiahui_web',
+      'hkccr.ccs.tencentyun.com/tungchiahui/tungchiahui_web',
     )
     expect(
       deploymentImageRepositoryFromEnvironment({

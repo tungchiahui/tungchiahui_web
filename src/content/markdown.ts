@@ -12,6 +12,7 @@ import { projectMetadataSchema } from '../projects/contracts'
 
 import {
   contentSnapshotSchema,
+  contentVisibilitySchema,
   type PreparedContentDocument,
   preparedContentDocumentSchema,
 } from './contracts'
@@ -51,6 +52,7 @@ const frontmatterSchema = z
     path: z.string().min(1).optional(),
     title: z.string().trim().min(1),
     project: projectMetadataSchema.optional(),
+    visibility: contentVisibilitySchema.optional(),
   })
   .strict()
 
@@ -158,6 +160,9 @@ function prepareDocument(
   }
   if (contentType === 'project' && frontmatter.path !== undefined) {
     throw new Error('Project routes use the stable filename; omit frontmatter path')
+  }
+  if (contentType === 'project' && frontmatter.visibility === 'private') {
+    throw new Error('Private visibility is only supported for Blog and Wiki Markdown')
   }
   const rawFrontmatter = Object.fromEntries(
     Object.entries(frontmatter).filter((entry) => entry[1] !== undefined),

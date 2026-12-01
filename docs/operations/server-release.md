@@ -377,3 +377,33 @@ Main Release 绿色代表质量与制品发布成功。部署结果在 GitHub Pr
 独立状态 Workflow 每十五分钟和发布后复核，暂时无法联网时保持 pending，实际失败标 failure。
 可手动运行该 Workflow 重新核对，或用原签名入口查询详细状态。公开回执仅含版本身份。
 服务器对固定 main Run、精确 Digest/Revision 与幂等 Operation 的校验见 ADR 0034。
+
+## 香港 TCR 镜像拉取
+
+GitHub Actions 仓库配置 `TCR_USERNAME` 与 `TCR_PASSWORD`，授权写入香港地域的
+`tungchiahui` 命名空间。首次发布前确认以下镜像仓库存在并允许该发布身份写入。
+
+| 镜像 | 香港 TCR 仓库名 |
+| --- | --- |
+| Web | `tungchiahui_web` |
+| Service | `tungchiahui_web-service` |
+| Recovery | `tungchiahui_web-recovery` |
+| PostgreSQL | `tungchiahui_web-postgres` |
+| PgBouncer | `tungchiahui_web-pgbouncer` |
+
+已有主机保留 GHCR 配置，先通过常规发布验证支持两种来源的 Host Coordinator。
+待当前及回退版本均支持 TCR 后，通过现有运维流程暂停自动拉取，确认无运行中的部署或恢复任务。
+用生产只读身份核验当前及回退版本在 TCR 的 Web、Service、Recovery 和 PgBouncer 摘要，
+同时确认运行中的 PostgreSQL 摘要也已同步到 TCR，供日后定向维护使用。
+将下面四项写入服务器现有的 `/etc/tungchiahui/.env`，保留权限 `root:root`、`0600`。
+
+| 配置项 | 值 |
+| --- | --- |
+| `TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY` | `hkccr.ccs.tencentyun.com/tungchiahui/tungchiahui_web` |
+| `DEPLOYMENT_REGISTRY_USERNAME` | 生产 TCR 拉取身份 |
+| `DEPLOYMENT_REGISTRY_TOKEN` | 生产 TCR 拉取密码 |
+| `RELEASE_GITHUB_READ_TOKEN` | GitHub 发布与工作流元数据的只读令牌 |
+
+运行 `./site production secrets validate --env-file /etc/tungchiahui/.env`，通过既有生产发布流程检查
+蓝绿切换、健康状态和生产回执。普通切换保留运行中的 PostgreSQL，后续需要替换镜像时执行独立数据库维护。
+如需恢复 GHCR，暂停自动拉取后恢复原仓库及原凭据，使用同一个蓝绿引擎执行。

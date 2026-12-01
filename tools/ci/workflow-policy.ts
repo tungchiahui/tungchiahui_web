@@ -186,7 +186,9 @@ function requireReleaseJobStructure(
       'git_sha',
       'image_digest',
       'postgres_image_digest',
+      'postgres_source_sha',
       'pgbouncer_image_digest',
+      'pgbouncer_source_sha',
       'recovery_image_digest',
       'service_image_digest',
       'service_source_sha',
@@ -212,17 +214,30 @@ function requireReleaseJobStructure(
     }
   }
 
+  const mirror = requireJob('mirror-tcr')
+  if (
+    mirror &&
+    (JSON.stringify(normalizedNeeds(mirror)) !== JSON.stringify(['build']) ||
+      mirror.permissions?.packages !== 'read')
+  ) {
+    issues.push({
+      file: 'release.yml',
+      message: 'TCR mirroring requires the complete immutable build with read-only package access',
+    })
+  }
   const publish = requireJob('publish')
   if (
     publish &&
-    (JSON.stringify(normalizedNeeds(publish)) !== JSON.stringify(['build']) ||
+    (JSON.stringify(normalizedNeeds(publish).toSorted()) !==
+      JSON.stringify(['build', 'mirror-tcr']) ||
       publish.permissions?.deployments !== 'write' ||
       publish.permissions?.['id-token'] !== undefined ||
       publish.environment !== undefined)
   ) {
     issues.push({
       file: 'release.yml',
-      message: 'Publication must be build-gated with deployment-metadata permission',
+      message:
+        'Publication must require the immutable build and TCR mirror with deployment-metadata permission',
     })
   }
 
@@ -303,6 +318,8 @@ export function analyzeWorkflowPolicies(root: string): readonly WorkflowPolicyIs
     'pnpm run build',
     'packages: write',
     'ghcr.io/tungchiahui/tungchiahui_web',
+    'registry: hkccr.ccs.tencentyun.com',
+    'run: node tools/ci/mirror-release-image.ts',
     'docker/setup-buildx-action@',
     'docker/build-push-action@',
     'cache-from: type=gha,scope=production-web',
@@ -338,12 +355,34 @@ export function analyzeWorkflowPolicies(root: string): readonly WorkflowPolicyIs
     'AI_API',
     'SITE_OPERATOR_PRIVATE_KEY',
     '/var/run/docker.sock',
-    'secrets.',
     'id-token: write',
     'SITE_CONTROL_API_URL',
     './site deploy',
     '--wait',
   ])
+  const { 'mirror-tcr': mirrorJob, ...otherReleaseJobs } = release.parsed.jobs
+  rejectFragments(
+    issues,
+    'release.yml',
+    JSON.stringify({ ...release.parsed, jobs: otherReleaseJobs }),
+    ['secrets.'],
+  )
+  const mirrorSecretReferences = [
+    '$' + '{{ secrets.TCR_USERNAME }}',
+    '$' + '{{ secrets.TCR_PASSWORD }}',
+  ]
+  const mirrorSource = JSON.stringify(mirrorJob) ?? ''
+  requireFragments(issues, 'release.yml', mirrorSource, mirrorSecretReferences)
+  rejectFragments(
+    issues,
+    'release.yml',
+    mirrorSecretReferences.reduce(
+      (source, reference) => source.replace(reference, ''),
+      mirrorSource,
+    ),
+    ['secrets.'],
+  )
+
   const status = workflow(root, 'production-status.yml')
   verifyPinnedActions(issues, 'production-status.yml', status.source)
   requireFragments(issues, 'production-status.yml', status.source, [
