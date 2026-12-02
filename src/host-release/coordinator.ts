@@ -13,7 +13,13 @@ import {
   startInfrastructureOperation,
 } from '../control-plane/control-state'
 import { redactTelemetryText, safeErrorAttributes } from '../observability/telemetry'
-import { extractHostGeneration, hostGenerationDirectory, resolveHostRelease } from './artifacts'
+import {
+  ensureHostReleaseImage,
+  extractHostGeneration,
+  hostGenerationDirectory,
+  inspectReleaseImage,
+  resolveHostRelease,
+} from './artifacts'
 import {
   type HostRelease,
   type HostSettings,
@@ -24,6 +30,11 @@ import {
   sameHostRelease,
   topologyFiles,
 } from './contracts'
+import {
+  mirroredPgBouncerReference,
+  pgbouncerReferenceFromTopology,
+  pgbouncerReleaseImageSchema,
+} from './pgbouncer-image'
 import {
   hostCompose,
   inspectHostContainer,
@@ -45,10 +56,101 @@ import {
   restoreHostGeneration,
   stageHostGeneration,
 } from './state'
+import { configuredTcr } from './tcr'
 
 /** Redacted context suitable for durable audit and the host journal. */
 export function describeHostReleaseFailure(step: string, error: unknown) {
   return { failureStep: step, ...safeErrorAttributes(error) }
+}
+
+async function resolveDeploymentArtifacts(
+  settings: HostSettings,
+  repository: string,
+  sha: string,
+  digest: string,
+  environment: Readonly<Record<string, string>>,
+) {
+  try {
+    const mirror = configuredTcr(environment, repository)
+    if (mirror) {
+      const deadline = Date.now() + 300_000
+      const release = await resolveHostRelease(
+        mirror.repository,
+        sha,
+        digest,
+        mirror.credentials,
+        deadline,
+      )
+      const recovery = inspectReleaseImage(
+        `${mirror.repository}-recovery@${release.recoveryDigest}`,
+        release.recoverySha ?? release.sha,
+      )
+      if (recovery.Config.Labels?.['cn.tungchiahui.release-registry-mirror'] !== '1')
+        throw new Error('Recovery image does not support registry mirrors')
+      const directory = extractHostGeneration(settings, mirror.repository, release, true)
+      const pgbouncer = pgbouncerReleaseImageSchema.parse(
+        JSON.parse(
+          readFileSync(join(directory, 'ops/production/pgbouncer-image.json'), 'utf8'),
+        ) as unknown,
+      )
+      const topology = readFileSync(join(directory, 'ops/production/compose.yaml'), 'utf8')
+      if (pgbouncer.image !== pgbouncerReferenceFromTopology(topology))
+        throw new Error('PgBouncer manifest does not match its release topology')
+      const pgbouncerImage = mirroredPgBouncerReference(
+        pgbouncer.image,
+        repository,
+        mirror.repository,
+      )
+      const [image, imageDigest] = pgbouncerImage.split('@')
+      await ensureHostReleaseImage(
+        z.string().parse(image),
+        releaseDigestSchema.parse(imageDigest),
+        pgbouncer.sha,
+        mirror.credentials,
+        deadline,
+      )
+      console.log(JSON.stringify({ event: 'host_release_registry_selected', sha, registry: 'tcr' }))
+      return { release, repository: mirror.repository, pgbouncerImage }
+    }
+  } catch (error: unknown) {
+    console.warn(
+      JSON.stringify({
+        event: 'host_release_registry_fallback',
+        sha,
+        registry: 'ghcr',
+        ...safeErrorAttributes(error),
+      }),
+    )
+  }
+  return { release: await resolveHostRelease(repository, sha, digest, environment), repository }
+}
+
+function retainRunningImage(current: string, candidate: string) {
+  const digest = candidate.split('@')[1]
+  return digest && current.endsWith(`@${digest}`) ? current : candidate
+}
+
+function convergenceRequest(
+  request: ProvisionRequest,
+  before: ConvergenceSnapshot,
+): ProvisionRequest {
+  let pgbouncerImage = request.pgbouncerImage
+  try {
+    const topology = readFileSync(join(request.sourceRoot, 'ops/production/compose.yaml'), 'utf8')
+    const source = pgbouncerReferenceFromTopology(topology)
+    const running = pgbouncerReferenceFromTopology(before.files['compose.yaml'] ?? '')
+    const target = retainRunningImage(running, pgbouncerImage ?? source)
+    pgbouncerImage = target === source ? undefined : target
+  } catch {
+    // Legacy topology is handled by the ordinary provision path.
+  }
+  const { pgbouncerImage: _, ...other } = request
+  return {
+    ...other,
+    serviceImage: retainRunningImage(before.serviceImage, request.serviceImage),
+    recoveryImage: retainRunningImage(before.recoveryImage, request.recoveryImage),
+    ...(pgbouncerImage === undefined ? {} : { pgbouncerImage }),
+  }
 }
 
 export function hostControlPath(settings: HostSettings) {
@@ -173,6 +275,9 @@ export function executeWebJob(
     '--no-deps',
     '--name',
     name,
+    ...(request.releaseMirrorRepository
+      ? ['--env', `DEPLOYMENT_RELEASE_MIRROR_REPOSITORY=${request.releaseMirrorRepository}`]
+      : []),
     '--entrypoint',
     'node',
     'deploy-agent',
@@ -265,6 +370,7 @@ export function compensateStaleWebRelease(input: {
   before: ConvergenceSnapshot
   operation: InfrastructureOperation
   owner: string
+  mirror?: Pick<ProvisionRequest, 'pgbouncerImage' | 'releaseMirrorRepository'>
 }) {
   const current = readDeploymentState(hostControlPath(input.settings))
   if (current.currentSha === input.before.sha && current.currentDigest === input.before.webDigest)
@@ -272,7 +378,10 @@ export function compensateStaleWebRelease(input: {
   if (current.lastSha !== input.before.sha || current.lastDigest !== input.before.webDigest)
     throw new Error('Previous Web release unavailable for compensation')
   executeWebJob(
-    releaseProvisionRequest(input.settings, input.repository, input.release, input.before),
+    {
+      ...releaseProvisionRequest(input.settings, input.repository, input.release, input.before),
+      ...input.mirror,
+    },
     input.operation,
     input.owner,
     'compensate',
@@ -292,6 +401,7 @@ export async function coordinateNextHostRelease(input: HostSettings, owner: stri
   const operation = startInfrastructureOperation(path, claimed.id, lease)
   let failureStep = 'resolve-artifacts'
   let checkpoint = readHostCheckpoint(path, operation.id)
+  let selected: Awaited<ReturnType<typeof resolveDeploymentArtifacts>> | undefined
   try {
     const environment = readHostEnvironment({ settings })
     const repository = z
@@ -320,17 +430,19 @@ export async function coordinateNextHostRelease(input: HostSettings, owner: stri
     const bridge = baselineRollback
       ? readHostGeneration(path, releaseShaSchema.parse(installedSha))
       : null
-    const release = await resolveHostRelease(
+    selected = await resolveDeploymentArtifacts(
+      settings,
       repository,
       bridge?.sha ?? target.gitSha,
       bridge?.webDigest ?? target.imageDigest,
       environment,
     )
+    const { release } = selected
     if (checkpoint && !sameHostRelease(checkpoint.release, release))
       throw new Error('Durable release manifest changed during replay')
     const before = checkpoint?.before ?? captureHostConvergence(settings)
     if (!checkpoint) {
-      extractHostGeneration(settings, repository, release)
+      extractHostGeneration(settings, selected.repository, release)
       checkpointHostRelease(path, operation.id, lease, release, before, 'prepared')
       checkpoint = readHostCheckpoint(path, operation.id)
     }
@@ -344,7 +456,13 @@ export async function coordinateNextHostRelease(input: HostSettings, owner: stri
     // The shared engine applies and verifies the full journal before Web verification.
     // Host convergence only updates its fixed resources and services.
     const request = {
-      ...releaseProvisionRequest(settings, repository, release, before),
+      ...releaseProvisionRequest(settings, selected.repository, release, before),
+      ...(selected.pgbouncerImage === undefined
+        ? {}
+        : {
+            pgbouncerImage: selected.pgbouncerImage,
+            releaseMirrorRepository: selected.repository,
+          }),
       applyMigrations: false,
     }
     heartbeatInfrastructureOperation(path, operation.id, lease, 3600)
@@ -357,7 +475,7 @@ export async function coordinateNextHostRelease(input: HostSettings, owner: stri
     }
     // Applying twice is safe; Docker only recreates services whose immutable image/config changed.
     failureStep = 'converge-services'
-    provisionHost(request)
+    provisionHost(convergenceRequest(request, before))
     checkpointHostRelease(path, operation.id, lease, release, before, 'services-verified')
     failureStep = 'post-convergence-smoke'
     executeWebJob(
@@ -428,7 +546,15 @@ export async function coordinateNextHostRelease(input: HostSettings, owner: stri
         const repository = z.string().parse(environment.TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY)
         compensateStaleWebRelease({
           settings,
-          repository,
+          repository: selected?.repository ?? repository,
+          ...(selected?.pgbouncerImage === undefined
+            ? {}
+            : {
+                mirror: {
+                  pgbouncerImage: selected.pgbouncerImage,
+                  releaseMirrorRepository: selected.repository,
+                },
+              }),
           release: checkpoint.release,
           before: checkpoint.before,
           operation: getInfrastructureOperation(path, operation.id) ?? operation,

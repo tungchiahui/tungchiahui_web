@@ -24,7 +24,11 @@ import {
   provisionRequestSchema,
   topologyFiles,
 } from './contracts'
-import { bindPgBouncerImage, pgbouncerImagePlaceholder } from './pgbouncer-image'
+import {
+  bindPgBouncerImage,
+  pgbouncerImagePlaceholder,
+  replaceBoundPgBouncerImage,
+} from './pgbouncer-image'
 
 const environmentSchema = z.record(z.string(), z.string())
 const containerSchema = z
@@ -406,6 +410,8 @@ export function provisionHost(input: ProvisionRequest) {
       if (!request.pgbouncerImage)
         throw new Error('Source bootstrap requires a patched immutable PgBouncer image')
       contents = bindPgBouncerImage(contents, request.pgbouncerImage)
+    } else if (file === 'compose.yaml' && request.pgbouncerImage) {
+      contents = replaceBoundPgBouncerImage(contents, request.pgbouncerImage)
     }
     const rewritten = writeHostFile(join(settings.configRoot, file), contents, 0, gid, 0o640)
     changed += Number(rewritten)

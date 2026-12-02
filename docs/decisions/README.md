@@ -58,3 +58,5 @@ ADR 是不可变的历史记录。
 - [ADR 0033 — 受审计的 PostgreSQL 镜像定向维护](0033-audited-postgres-image-maintenance.md)
 
 健康中心的活动、饮食记录和浏览器会话见 [ADR 0035](0035-health-activity-food-log-and-browser-session.md)。
+
+- `0036-tcr-release-image-mirror.md`

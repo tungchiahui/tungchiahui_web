@@ -52,6 +52,7 @@ export const provisionRequestSchema = z
     recoveryImage: immutableImageSchema,
     postgresImage: immutableImageSchema,
     pgbouncerImage: immutableImageSchema.optional(),
+    releaseMirrorRepository: z.string().optional(),
     mode: z.enum(['bootstrap', 'services', 'configuration']),
     // Compensation/recovery restores a previous release after expand migrations have already
     // been recorded; replaying that release's older migration journal would be rejected.

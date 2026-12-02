@@ -23,6 +23,9 @@ import {
   writeReleasePull,
 } from './publication-state'
 
+// A new GHCR publication is visible before the independent TCR workflow starts.
+const mirrorPublicationGraceMilliseconds = 180_000
+
 export async function configureReleasePull(settings: HostSettings, owner: string) {
   const path = hostControlPath(settings)
   const operation = claimNextInfrastructureOperation(
@@ -127,6 +130,7 @@ export async function pollPublishedRelease(
         path: z.literal(releaseWorkflowPath),
         status: z.string(),
         conclusion: z.string().nullable(),
+        updated_at: z.iso.datetime().optional(),
       })
       .parse(await read(`actions/runs/${publication.payload.runId}`))
     if (run.status !== 'completed' || run.conclusion !== 'success') {
@@ -135,6 +139,16 @@ export async function pollPublishedRelease(
     }
     if (publicReleaseStatus(path, target, publication.payload.imageDigest).state === 'completed') {
       writeReleasePull(path, { phase: 'deployed', gitSha: target }, now)
+      return
+    }
+    if (
+      environment.TUNGCHIAHUI_TCR_REGISTRY &&
+      environment.TCR_PULL_USERNAME &&
+      environment.TCR_PULL_PASSWORD &&
+      run.updated_at &&
+      now.getTime() < Date.parse(run.updated_at) + mirrorPublicationGraceMilliseconds
+    ) {
+      writeReleasePull(path, { phase: 'waiting-for-tcr-sync', gitSha: target }, now)
       return
     }
     const created = createInfrastructureOperation(

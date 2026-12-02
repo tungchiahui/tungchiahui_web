@@ -59,6 +59,7 @@ FROM node:24.19.0-alpine3.23@sha256:244cc2b53f46f9e876304391d17682b0ddae9ac33491
 ARG SITE_DEPLOYMENT_SHA
 LABEL org.opencontainers.image.revision=${SITE_DEPLOYMENT_SHA} \
   cn.tungchiahui.host-release-manifest-versions="1,2" \
+  cn.tungchiahui.release-registry-mirror="1" \
   org.opencontainers.image.source="https://github.com/tungchiahui/tungchiahui_web"
 
 RUN apk add --no-cache ca-certificates libbz2 libcrypto3 libpq libssh2 libxml2 lz4-libs zlib zstd-libs \
