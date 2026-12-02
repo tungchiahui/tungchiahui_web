@@ -1,11 +1,15 @@
 import { z } from 'zod'
+import { tcrRegistrySchema } from '../host-release/tcr'
 
 const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/)
+const registry = z.union([z.literal('ghcr.io'), tcrRegistrySchema])
 const identity = {
   action: z.literal('postgres-image-upgrade'),
   environment: z.literal('production'),
   oldDigest: digest,
   newDigest: digest,
+  oldRegistry: registry.optional(),
+  newRegistry: registry.optional(),
   candidateSha: z.string().regex(/^[a-f0-9]{40}$/),
   backupId: z.string().regex(/^[a-zA-Z0-9_-]{1,200}$/),
 }
@@ -23,8 +27,16 @@ export const postgresMaintenanceTargetSchema = z
       })
       .strict(),
   ])
-  .refine((target) => target.oldDigest !== target.newDigest, 'Old and new digests must differ')
+  .refine(
+    ({ oldRegistry, newRegistry }) => (oldRegistry === undefined) === (newRegistry === undefined),
+    'Specify both registries or omit both',
+  )
+  .refine(
+    (target) => target.oldDigest !== target.newDigest || target.oldRegistry !== target.newRegistry,
+    'Old and new image references must differ',
+  )
 export type PostgresMaintenanceTarget = z.infer<typeof postgresMaintenanceTargetSchema>
+export type PostgresMaintenanceImage = 'old' | 'new'
 
 export const postgresMaintenancePhaseSchema = z.enum([
   'prepared',

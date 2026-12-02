@@ -27,7 +27,8 @@ Web SHA 继续标识一次完整发布。不可变 Web Manifest 同时绑定 Ser
 组件依赖来自实际打包依赖图和显式运行资源。已安装组件的全部输入相同时继续使用其
 Source SHA，否则使用该集合最后变更提交。依赖锁、编译配置、
 Dockerfile、迁移和拓扑也进入依赖集合。相同 Source SHA 的已发布组件通过 Digest 与
-Revision 核验后复用。Service/Recovery 内容不变时，Compose 保持现有容器身份。
+Revision 核验后复用。Service/Recovery 内容不变时，Compose 保持现有容器身份。ADR 0036
+规定选定 TCR 的发布可以用相同 Digest 切换容器引用。
 
 首次切换兼容旧 Host Coordinator。只读发布计划核对已安装 Executor，并从其精确 Git
 提交检查组件 Manifest 能力。旧版、状态不可用或 Executor 存在 Pending 代际时，组件继续使用本次 Web SHA

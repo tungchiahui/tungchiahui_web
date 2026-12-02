@@ -19,6 +19,8 @@ export function parsePostgresMaintenanceCommand(
     ['--operation-id', 'operationId'],
     ['--old-digest', 'oldDigest'],
     ['--new-digest', 'newDigest'],
+    ['--old-registry', 'oldRegistry'],
+    ['--new-registry', 'newRegistry'],
     ['--candidate-sha', 'candidateSha'],
     ['--backup-id', 'backupId'],
     ['--preflight-operation', 'preflightOperationId'],

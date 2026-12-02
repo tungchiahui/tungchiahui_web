@@ -8,6 +8,7 @@ import {
 } from '../control-plane/control-state'
 import { safeErrorAttributes } from '../observability/telemetry'
 import {
+  type PostgresMaintenanceImage,
   type PostgresMaintenanceProgress,
   type PostgresMaintenanceTarget,
   postgresMaintenanceProgressSchema,
@@ -22,8 +23,12 @@ export interface PostgresMaintenancePlatform {
   stop(): Promise<void>
   coldCopy(operationId: string): Promise<string>
   verifyColdCopy(operationId: string, expectedSha256: string): Promise<void>
-  start(digest: string): Promise<void>
-  verify(digest: string, database: Evidence): Promise<void>
+  start(target: PostgresMaintenanceTarget, image: PostgresMaintenanceImage): Promise<void>
+  verify(
+    target: PostgresMaintenanceTarget,
+    image: PostgresMaintenanceImage,
+    database: Evidence,
+  ): Promise<void>
   backup(operationId: string): Promise<Evidence>
   resume(baseline: Evidence): Promise<void>
 }
@@ -73,9 +78,9 @@ export async function executePostgresMaintenance(
       save({ ...progress, database: await platform.drain(), phase: 'rolling-back' })
     await platform.stop()
     renew()
-    await platform.start(target.oldDigest)
+    await platform.start(target, 'old')
     renew()
-    await platform.verify(target.oldDigest, progress.database ?? {})
+    await platform.verify(target, 'old', progress.database ?? {})
     save({ ...progress, phase: 'rollback-verified' })
     await platform.resume(progress.baseline)
     return finish('failed', 'postgres-image-reverted')
@@ -93,6 +98,8 @@ export async function executePostgresMaintenance(
           planned.mode !== 'preflight' ||
           planned.oldDigest !== target.oldDigest ||
           planned.newDigest !== target.newDigest ||
+          planned.oldRegistry !== target.oldRegistry ||
+          planned.newRegistry !== target.newRegistry ||
           planned.candidateSha !== target.candidateSha ||
           planned.backupId !== target.backupId ||
           JSON.stringify(preflight.result?.baseline) !== JSON.stringify(baseline)
@@ -141,9 +148,9 @@ export async function executePostgresMaintenance(
           renew()
           if (!progress.coldCopySha256) throw new Error('Verified cold-copy identity is missing')
           await platform.verifyColdCopy(operation.id, progress.coldCopySha256)
-          await platform.start(target.newDigest)
+          await platform.start(target, 'new')
           renew()
-          await platform.verify(target.newDigest, progress.database ?? {})
+          await platform.verify(target, 'new', progress.database ?? {})
           save({
             ...progress,
             backupStartedAt: new Date().toISOString(),

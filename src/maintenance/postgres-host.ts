@@ -39,8 +39,10 @@ import {
   writeHostFile,
 } from '../host-release/provision'
 import { convergenceSnapshotSchema } from '../host-release/state'
+import { configuredTcr, ghcrRepository, tcrRepository } from '../host-release/tcr'
 import { safeErrorAttributes } from '../observability/telemetry'
 import {
+  type PostgresMaintenanceImage,
   type PostgresMaintenanceTarget,
   postgresMaintenanceTargetSchema,
 } from './postgres-contracts'
@@ -219,10 +221,35 @@ export function runningPostgresMatchesDigest(
   )
 }
 
+export function resolvePostgresMaintenanceImage(
+  environment: Readonly<Record<string, string>>,
+  target: PostgresMaintenanceTarget,
+  image: PostgresMaintenanceImage,
+) {
+  const canonical = z
+    .string()
+    .regex(/^[a-z0-9.-]+(?::[0-9]{2,5})?\/[a-z0-9._/-]+$/)
+    .parse(environment.TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY)
+  const registry = image === 'old' ? target.oldRegistry : target.newRegistry
+  const digest = image === 'old' ? target.oldDigest : target.newDigest
+  let base = canonical
+  let credentials = environment
+  if (registry !== undefined && canonical !== ghcrRepository)
+    throw new Error('Explicit PostgreSQL registries require the approved production repository')
+  if (registry !== undefined && registry !== 'ghcr.io') {
+    const mirror = configuredTcr(environment, canonical)
+    if (mirror?.repository !== tcrRepository(registry))
+      throw new Error('PostgreSQL registry does not match the configured TCR mirror')
+    base = mirror.repository
+    credentials = mirror.credentials
+  }
+  const repository = `${base}-postgres`
+  return { repository, digest, reference: `${repository}@${digest}`, credentials }
+}
+
 export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
   private readonly environment: Record<string, string>
   private readonly path: string
-  private readonly repository: string
   private readonly postgresName: string
   constructor(
     private readonly settings: HostSettings,
@@ -230,19 +257,12 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
   ) {
     this.environment = readHostEnvironment({ settings })
     this.path = hostControlPath(settings)
-    this.repository = `${z
-      .string()
-      .regex(/^[a-z0-9.-]+(?::[0-9]{2,5})?\/[a-z0-9._/-]+$/)
-      .parse(this.environment.TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY)}-postgres`
     this.postgresName = `${settings.projectName}-postgres-1`
   }
   private run(...args: Parameters<typeof runHostCommand>) {
     if (!this.lease) throw new Error('Maintenance execution lease is missing')
     heartbeatInfrastructureOperation(this.path, this.operationId, this.lease, 3600)
     return runHostCommand(...args)
-  }
-  private image(digest: string) {
-    return `${this.repository}@${digest}`
   }
   private sql(sql: string) {
     return this.run('docker', [
@@ -312,18 +332,27 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
     return entry
   }
   async prepare(target: PostgresMaintenanceTarget) {
-    for (const reference of [this.image(target.oldDigest), this.image(target.newDigest)]) {
+    const oldImage = resolvePostgresMaintenanceImage(this.environment, target, 'old')
+    const newImage = resolvePostgresMaintenanceImage(this.environment, target, 'new')
+    for (const { repository, digest, reference, credentials } of [oldImage, newImage]) {
       if (this.run('docker', ['image', 'inspect', reference], {}, true).status !== 0)
-        await pullHostImage(this.repository, reference.split('@')[1] ?? '', this.environment)
+        await pullHostImage(repository, digest, credentials)
     }
-    const old = this.imageIdentity(this.image(target.oldDigest))
-    const candidate = this.imageIdentity(this.image(target.newDigest))
+    const old = this.imageIdentity(oldImage.reference)
+    const candidate = this.imageIdentity(newImage.reference)
+    if (oldImage.digest === newImage.digest && old.Id !== candidate.Id)
+      throw new Error('PostgreSQL mirrors of the same digest must resolve to the same image ID')
     if (candidate.Config.Labels?.['org.opencontainers.image.revision'] !== target.candidateSha)
       throw new Error('Candidate OCI revision differs from the approved source SHA')
     const current = inspectHostContainer(this.postgresName)
-    if (!runningPostgresMatchesDigest(current, old.Id))
+    if (
+      !runningPostgresMatchesDigest(current, old.Id) ||
+      (current?.Config.Image !== oldImage.reference &&
+        (target.oldRegistry !== undefined ||
+          !current?.Config.Image.startsWith(`${oldImage.repository}:`)))
+    )
       throw new Error('Running PostgreSQL differs from the exact healthy old image')
-    for (const reference of [this.image(target.oldDigest), this.image(target.newDigest)]) {
+    for (const { reference } of [oldImage, newImage]) {
       for (const [command, version] of [
         ['postgres', '18.4'],
         ['pgbackrest', '2.59.1'],
@@ -365,7 +394,7 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
       'no-new-privileges:true',
       '--entrypoint',
       'pg_config',
-      this.image(target.newDigest),
+      newImage.reference,
       '--sharedir',
     ]).stdout.trim()
     const extension = this.run('docker', [
@@ -382,7 +411,7 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
       'no-new-privileges:true',
       '--entrypoint',
       'cat',
-      this.image(target.newDigest),
+      newImage.reference,
       `${z
         .string()
         .regex(/^\/[a-zA-Z0-9/_-]+$/)
@@ -390,7 +419,7 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
     ]).stdout
     if (!/^default_version\s*=\s*'4\.0\.8'\s*$/mu.test(extension))
       throw new Error('Candidate PGroonga extension differs from the rehearsed version')
-    this.verifyTopology(this.image(target.oldDigest))
+    this.verifyTopology(oldImage.reference)
     this.verifyDatabase()
     const backup = getRecoveryBackup(this.path, target.backupId)
     const maxAge = z.coerce
@@ -715,11 +744,19 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
       expectedSha256,
     )
   }
-  async start(digest: string) {
+  async start(target: PostgresMaintenanceTarget, image: PostgresMaintenanceImage) {
     const progress = getInfrastructureOperation(this.path, this.operationId)?.result
-    this.assertBaseline(z.record(z.string(), z.unknown()).parse(progress?.baseline))
-    this.compose(['config', '--quiet'], this.image(digest))
-    this.compose(['up', '--detach', '--no-deps', '--wait', 'postgres'], this.image(digest))
+    const baseline = this.assertBaseline(
+      z.record(z.string(), z.unknown()).parse(progress?.baseline),
+    )
+    const { reference } = resolvePostgresMaintenanceImage(this.environment, target, image)
+    if (
+      this.imageIdentity(reference).Id !==
+      (image === 'old' ? baseline.oldImageId : baseline.newImageId)
+    )
+      throw new Error('PostgreSQL image identity changed after preflight')
+    this.compose(['config', '--quiet'], reference)
+    this.compose(['up', '--detach', '--no-deps', '--wait', 'postgres'], reference)
   }
   private compose(
     args: readonly string[],
@@ -742,12 +779,17 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
     })
     return hostCompose(request, args, options)
   }
-  async verify(digest: string, database: Readonly<Record<string, unknown>>) {
+  async verify(
+    target: PostgresMaintenanceTarget,
+    image: PostgresMaintenanceImage,
+    database: Readonly<Record<string, unknown>>,
+  ) {
+    const { digest, reference } = resolvePostgresMaintenanceImage(this.environment, target, image)
     const actual = inspectHostContainer(this.postgresName)
     if (
       !actual?.State.Running ||
-      actual.Config.Image !== this.image(digest) ||
-      actual.imageId !== this.imageIdentity(this.image(digest)).Id ||
+      actual.Config.Image !== reference ||
+      actual.imageId !== this.imageIdentity(reference).Id ||
       actual.State.Health?.Status !== 'healthy'
     )
       throw new Error('PostgreSQL running image verification failed')
@@ -788,6 +830,7 @@ export class HostPostgresMaintenance implements PostgresMaintenancePlatform {
       operation?.phase ?? 'database-verification',
       {
         verifiedPostgresDigest: digest,
+        verifiedPostgresImage: reference,
         imageId: actual.imageId,
         restorePointLsn,
         integrity: 'amcheck-heaps-and-btree',

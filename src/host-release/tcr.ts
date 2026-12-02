@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 export const tcrRegistrySchema = z.enum(['hkccr.ccs.tencentyun.com', 'ccr.ccs.tencentyun.com'])
 
-const ghcrRepository = 'ghcr.io/tungchiahui/tungchiahui_web'
+export const ghcrRepository = 'ghcr.io/tungchiahui/tungchiahui_web'
 
 export function tcrRepository(registry: unknown) {
   return `${tcrRegistrySchema.parse(registry)}/tungchiahui/tungchiahui_web`

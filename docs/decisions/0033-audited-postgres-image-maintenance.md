@@ -16,6 +16,9 @@ Recovery Job 调用同一备份与副本验证实现。
 
 本轮支持已演练的 PostgreSQL 18.4、PGroonga 4.0.8、pgBackRest 2.59.1 系统库修补。
 Target 固定生产 Environment、批准仓库中的旧/新 SHA-256 Digest、候选源码 SHA 和 Full Backup ID。
+单纯切换分发仓库也沿用同一 Target。Operator 成对指定旧、新批准域名时，允许两个引用使用同一
+Digest；Host 校验实际旧引用、两边 RepoDigest 与本地 Image ID 一致，并按各自独立的仓库
+配置获取镜像。预检、执行和回退绑定同一对仓库。省略域名的现有请求继续使用 canonical 仓库。
 Execute 另外绑定已成功的 Preflight Operation、明确 Confirmation 和单独授权的真实恢复演练
 报告 SHA-256。该 SHA 是 Operator 提交的证据引用，生产执行前由 Owner/Operator 审阅报告内容。
 
