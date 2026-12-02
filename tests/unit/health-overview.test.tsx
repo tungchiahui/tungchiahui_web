@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import messages from '../../messages/zh-cn.json'
@@ -136,4 +136,29 @@ describe('current phase starting weight summary', () => {
     expect(card).toHaveTextContent('-0.2 kg')
     expect(card).toHaveTextContent('2027-03-24 · 70.2 kg')
   })
+})
+
+it('groups body fat and muscle figures from the measurement shown on each card', () => {
+  overview([
+    {
+      ...record('2026-11-16T08:00:00+08:00', 90),
+      bodyFat: 30,
+      muscleMass: 50,
+      skeletalMuscleMass: 40,
+    },
+    {
+      ...record('2026-11-17T08:00:00+08:00', 80),
+      bodyFat: 20,
+      muscleMass: 60,
+      skeletalMuscleMass: null,
+    },
+  ])
+
+  const fat = screen.getByRole('heading', { name: '体脂率' }).closest('article')
+  const muscle = screen.getByRole('heading', { name: '肌肉率' }).closest('article')
+  if (!fat || !muscle) throw new Error('Composition cards missing')
+  expect(within(fat).getByText('脂肪量').nextElementSibling).toHaveTextContent('16 kg')
+  expect(within(fat).getByText('去脂体重').nextElementSibling).toHaveTextContent('64 kg')
+  expect(within(muscle).getByText('肌肉量').nextElementSibling).toHaveTextContent('60 kg')
+  expect(within(muscle).getByText('骨骼肌量').nextElementSibling).toHaveTextContent('— kg')
 })

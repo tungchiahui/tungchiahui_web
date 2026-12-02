@@ -1,23 +1,23 @@
 'use client'
 
+import { Plus } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
 import { useEffect, useId, useState } from 'react'
 import { z } from 'zod'
 import {
-  dailyEnergy,
+  type dailyEnergy,
   type HealthSummary,
   type HeartPoint,
   healthDay,
   healthSummarySchema,
   heartPointSchema,
-  type ScaleEnergy,
+  mealTypes,
   shiftDay,
   workoutType,
 } from '@/health/activity-contracts'
 import { healthTimeZone } from '@/health/contracts'
 import { Button } from '../ui/button'
 import { type ChartDay, HealthChart } from './health-charts'
-import { NutritionLog } from './nutrition-log'
 import { fieldClass, panelClass } from './tracker-toolbar'
 
 const endpoint = '/api/ops/health/activity'
@@ -89,137 +89,224 @@ function RangeField({
   )
 }
 
-function Activity({
+type DailyEnergy = ReadonlyMap<string, ReturnType<typeof dailyEnergy>[number]>
+
+function mealProgress(summary: HealthSummary, date: string) {
+  const entries = summary.meals.find((day) => day.date === date)?.entries ?? []
+  const mainMeals = mealTypes.slice(0, 3)
+  return {
+    logged: entries.filter((entry) => entry.kcal !== null).length,
+    hasUnrecorded: mainMeals.some((meal) => !entries.some((entry) => entry.meal === meal)),
+  }
+}
+
+export function TodayHealth({
   summary,
-  measurements,
+  energy,
+  onRecord,
 }: {
   summary: HealthSummary
-  measurements: readonly ScaleEnergy[]
+  energy: DailyEnergy
+  onRecord: (date: string) => void
+}) {
+  const t = useTranslations('HealthActivity')
+  const format = useHealthFormat()
+  const row = energy.get(summary.today)
+  const steps = summary.steps.find((item) => item.date === summary.today)
+  const meals = mealProgress(summary, summary.today)
+  const gap = row?.deficit ?? null
+  const cards = [
+    {
+      label: t('loggedIntake'),
+      value: format.value(row?.intake ?? null, 'kcal'),
+      note: row?.intake == null ? t('intakeUnrecorded') : t('mealsLogged', { count: meals.logged }),
+    },
+    {
+      label: t('active'),
+      value: format.value(row?.active ?? null, 'kcal'),
+      note: t('restingAmount', { value: format.value(row?.resting ?? null, 'kcal') }),
+      secondary: t('total', { value: format.value(row?.total ?? null, 'kcal') }),
+    },
+    {
+      label: t(gap !== null && gap < 0 ? 'estimatedSurplus' : 'energyBalance'),
+      value: format.value(gap === null ? null : Math.abs(gap), 'kcal'),
+      note: gap === null || !meals.hasUnrecorded ? t('partialToday') : t('partialMeals'),
+      secondary: gap !== null && meals.hasUnrecorded ? t('partialToday') : undefined,
+    },
+    {
+      label: t('steps'),
+      value: format.value(steps?.steps ?? null),
+      note: t('distanceAmount', {
+        value: format.value(steps?.distanceM == null ? null : steps.distanceM / 1000, 'km'),
+      }),
+    },
+  ]
+  return (
+    <section aria-label={t('todayTitle')}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-lg">{t('todayTitle')}</h2>
+        <Button className="h-11 gap-1.5 rounded-xl" onClick={() => onRecord(summary.today)}>
+          <Plus className="size-4" aria-hidden="true" />
+          {t('Nutrition.jumpToLog')}
+        </Button>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {cards.map(({ label, value, note, secondary }) => (
+          <div key={label} className="min-w-0 rounded-2xl border bg-card p-3 sm:p-4">
+            <dt className="font-medium text-muted-foreground text-xs sm:text-sm">{label}</dt>
+            <dd className="mt-1 font-semibold text-xl tabular-nums tracking-tight">{value}</dd>
+            <dd className="mt-1 text-muted-foreground text-xs leading-relaxed">{note}</dd>
+            {secondary && <dd className="text-muted-foreground text-xs">{secondary}</dd>}
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function Activity({
+  summary,
+  energy,
+  onRecord,
+}: {
+  summary: HealthSummary
+  energy: DailyEnergy
+  onRecord: (date: string) => void
 }) {
   const t = useTranslations('HealthActivity')
   const format = useHealthFormat()
   const [range, setRange] = useState(7)
+  const [selectedDate, setSelectedDate] = useState('')
+  const [mode, setMode] = useState<'balance' | 'deficit'>('balance')
   const dates = daySpan(summary.today, range)
-  const energy = new Map(dailyEnergy(summary, measurements).map((row) => [row.date, row]))
+  const date = dates.includes(selectedDate) ? selectedDate : summary.today
+  const day = energy.get(date)
+  const gap = day?.deficit ?? null
+  const meals = mealProgress(summary, date)
+  const source = day?.source
   const steps = new Map(summary.steps.map((row) => [row.date, row]))
-  const consumption: ChartDay[] = dates.map((date) => {
-    const row = energy.get(date)
-    const source =
-      row?.source === 's400'
-        ? t('s400Source')
-        : row?.source === 'mifit'
-          ? t('mifitSource')
-          : t('missing')
-    const note = row
-      ? [
-          t('restingSource', { source }),
-          t('total', { value: format.value(row.total, 'kcal') }),
-          row.measuredAt ? format.when(new Date(row.measuredAt)) : '',
-          date === summary.today ? t('partialToday') : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : ''
-    return { date, values: [row?.resting ?? null, row?.active ?? null], note }
-  })
-  const deficits: ChartDay[] = dates.map((date) => {
-    const row = energy.get(date)
-    const value = row?.deficit ?? null
-    const note =
-      row?.intake == null
-        ? t('intakeUnrecorded')
-        : [
-            t('intakeAmount', { value: format.value(row.intake, 'kcal') }),
-            value === null
-              ? t('missing')
-              : value === 0
-                ? t('balanced')
-                : value > 0
-                  ? t('deficit')
-                  : t('surplus'),
-            date === summary.today ? t('partialToday') : '',
-          ]
-            .filter(Boolean)
-            .join(' · ')
-    return { date, values: [value], note }
-  })
-  const stepDays: ChartDay[] = dates.map((date) => {
-    const data = steps.get(date)
+  const days: ChartDay[] = dates.map((item) => {
+    const row = energy.get(item)
+    const status = [
+      item === summary.today ? t('partialToday') : '',
+      row?.intake != null && mealProgress(summary, item).hasUnrecorded ? t('partialMeals') : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
     return {
-      date,
-      values: [data?.steps ?? null],
-      note:
-        data?.distanceM == null
-          ? ''
-          : t('distanceAmount', { value: format.value(data.distanceM / 1000, 'km') }),
+      date: item,
+      values:
+        mode === 'balance' ? [row?.total ?? null, row?.intake ?? null] : [row?.deficit ?? null],
+      note: status,
     }
   })
+  const readings = [
+    { label: t('resting'), value: format.value(day?.resting ?? null, 'kcal') },
+    { label: t('active'), value: format.value(day?.active ?? null, 'kcal') },
+    { label: t('totalExpenditure'), value: format.value(day?.total ?? null, 'kcal') },
+    {
+      label: t('loggedIntake'),
+      value: day?.intake == null ? t('intakeUnrecorded') : format.value(day.intake, 'kcal'),
+    },
+    {
+      label: t(gap !== null && gap < 0 ? 'estimatedSurplus' : 'energyBalance'),
+      value: format.value(gap === null ? null : Math.abs(gap), 'kcal'),
+    },
+  ]
   return (
-    <section className={panelClass}>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <h3 className="font-semibold text-xl">{t('activityTitle')}</h3>
-        <RangeField range={range} onRange={setRange} options={[7, 30, 90]} />
-      </div>
-      <div className="mt-5 space-y-7">
-        <div>
-          <h4 className="font-medium">{t('energy')}</h4>
-          <HealthChart
-            label={t('energy')}
-            days={consumption}
-            series={[
-              { label: t('resting'), color: chartColor },
-              { label: t('active'), color: secondColor },
-            ]}
-            mode="bar"
-            unit="kcal"
-          />
-          <p className="mt-3 text-sm text-muted-foreground">{t('energyExplanation')}</p>
+    <>
+      <section className={panelClass} aria-label={t('energyTrend')}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold text-xl">{t('energyTrend')}</h2>
+          <RangeField range={range} onRange={setRange} options={[7, 30, 90]} />
         </div>
-        <div className="border-t pt-4">
-          <h4 className="font-medium">{t('energyBalance')}</h4>
-          <HealthChart
-            label={t('energyBalance')}
-            days={deficits}
-            series={[{ label: t('energyBalance'), color: chartColor }]}
-            mode="signed"
-            unit="kcal"
-          />
-          {!deficits.some((day) => day.values[0] !== null) && (
-            <p className="mt-2 text-sm text-muted-foreground">{t('balanceEmpty')}</p>
-          )}
-          {dates.filter((date) => energy.get(date)?.intake != null).length > 0 && (
-            <details className="mt-3 text-sm">
-              <summary className="cursor-pointer">{t('intakeHistory')}</summary>
-              <ul className="mt-2 space-y-1 tabular-nums">
-                {[...dates].reverse().map((date) => {
-                  const row = energy.get(date)
-                  return (
-                    <li key={date} className="flex justify-between gap-4 border-b py-1">
-                      <time dateTime={date}>{date}</time>
-                      <span>
-                        {row?.intake == null
-                          ? t('intakeUnrecorded')
-                          : format.value(row.intake, 'kcal')}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
-            </details>
-          )}
+        <fieldset
+          aria-label={t('energyTrend')}
+          className="mt-4 inline-flex rounded-xl border bg-muted/40 p-1"
+        >
+          {(['balance', 'deficit'] as const).map((view) => (
+            <Button
+              key={view}
+              aria-pressed={mode === view}
+              className="h-8 rounded-lg bg-transparent px-3 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+              onClick={() => setMode(view)}
+            >
+              {t(view === 'balance' ? 'balanceView' : 'deficitView')}
+            </Button>
+          ))}
+        </fieldset>
+        <HealthChart
+          label={t(mode === 'balance' ? 'energyTrend' : 'energyBalance')}
+          days={days}
+          selection={{ date, onChange: setSelectedDate }}
+          series={
+            mode === 'balance'
+              ? [
+                  { label: t('totalExpenditure'), color: chartColor },
+                  { label: t('loggedIntake'), color: 'var(--color-teal-600)' },
+                ]
+              : [{ label: t('energyBalance'), color: chartColor }]
+          }
+          mode={mode === 'balance' ? 'line' : 'signed-line'}
+          unit="kcal"
+        />
+        <div className="mt-4 rounded-xl border bg-muted/25 p-3 sm:p-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {readings.map(({ label, value }) => (
+              <div key={label}>
+                <dt className="text-muted-foreground text-xs">{label}</dt>
+                <dd className="mt-1 font-semibold text-sm tabular-nums sm:text-base">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+            <div className="text-muted-foreground text-xs leading-relaxed">
+              {source && (
+                <p>
+                  {t('restingSource', {
+                    source: t(source === 's400' ? 's400Source' : 'mifitSource'),
+                  })}
+                  {day?.measuredAt ? ` · ${format.when(new Date(day.measuredAt))}` : ''}
+                </p>
+              )}
+              {day?.total == null && <p>{t('expenditureIncomplete')}</p>}
+              {date === summary.today && <p>{t('partialToday')}</p>}
+              {day?.intake != null && meals.hasUnrecorded && <p>{t('partialMeals')}</p>}
+            </div>
+            <Button
+              className="h-10 rounded-lg border bg-background text-foreground"
+              onClick={() => onRecord(date)}
+            >
+              {t('Nutrition.recordSelectedDay')}
+            </Button>
+          </div>
         </div>
-        <div className="border-t pt-4">
-          <h4 className="font-medium">{t('steps')}</h4>
-          <HealthChart
-            label={t('steps')}
-            days={stepDays}
-            series={[{ label: t('steps'), color: chartColor }]}
-            mode="bar"
-            unit=""
-          />
-        </div>
-      </div>
-    </section>
+        <details className="mt-3 text-muted-foreground text-xs">
+          <summary className="cursor-pointer">{t('energyMethod')}</summary>
+          <p className="mt-2">{t('energyExplanation')}</p>
+        </details>
+      </section>
+      <details className={panelClass}>
+        <summary className="cursor-pointer font-medium text-sm">{t('steps')}</summary>
+        <HealthChart
+          label={t('steps')}
+          days={dates.map((item) => {
+            const data = steps.get(item)
+            return {
+              date: item,
+              values: [data?.steps ?? null],
+              note:
+                data?.distanceM == null
+                  ? ''
+                  : t('distanceAmount', { value: format.value(data.distanceM / 1000, 'km') }),
+            }
+          })}
+          series={[{ label: t('steps'), color: chartColor }]}
+          mode="line"
+          unit=""
+        />
+      </details>
+    </>
   )
 }
 
@@ -587,9 +674,7 @@ function Recovery({ summary }: { summary: HealthSummary }) {
   )
 }
 
-export function HealthActivity({ measurements }: { measurements: readonly ScaleEnergy[] }) {
-  const t = useTranslations('HealthActivity')
-  const format = useHealthFormat()
+export function useHealthActivity() {
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<{ data?: HealthSummary; failed?: boolean }>({})
   // biome-ignore lint/correctness/useExhaustiveDependencies: retries must repeat the same summary request.
@@ -604,51 +689,48 @@ export function HealthActivity({ measurements }: { measurements: readonly ScaleE
       })
     return () => controller.abort()
   }, [attempt])
+  return {
+    ...state,
+    onSaved: (data: HealthSummary) => setState({ data }),
+    retry: () => {
+      setState({})
+      setAttempt((value) => value + 1)
+    },
+  }
+}
+
+export function HealthActivity({
+  summary,
+  energy,
+  onRecord,
+}: {
+  summary: HealthSummary
+  energy: DailyEnergy
+  onRecord: (date: string) => void
+}) {
+  const t = useTranslations('HealthActivity')
+  const format = useHealthFormat()
   return (
     <section className="mb-6 space-y-4" aria-label={t('syncedData')}>
-      {state.failed ? (
-        <div className={panelClass}>
-          <p role="status">{t('loadFailed')}</p>
-          <Button
-            className="mt-3"
-            onClick={() => {
-              setState({})
-              setAttempt(attempt + 1)
-            }}
-          >
-            {t('retry')}
-          </Button>
-        </div>
-      ) : state.data ? (
-        <>
-          <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h2 className="font-bold text-2xl">{t('syncedData')}</h2>
-            {state.data.sync.length > 0 && (
-              <details className="text-sm">
-                <summary className="cursor-pointer text-muted-foreground">
-                  {t('syncStatus')}
-                </summary>
-                <ul className="mt-2 space-y-1">
-                  {state.data.sync.map((item) => (
-                    <li key={item.kind}>
-                      {t(`sources.${item.kind}`)} · {format.when(new Date(item.at))}
-                      {item.partial ? ` · ${t('partialSync')}` : ''}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
-          <NutritionLog summary={state.data} onSaved={(data) => setState({ data })} />
-          <Activity summary={state.data} measurements={measurements} />
-          <Workouts summary={state.data} />
-          <Recovery summary={state.data} />
-        </>
-      ) : (
-        <p role="status" className="text-sm text-muted-foreground">
-          {t('loading')}
-        </p>
-      )}
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <h2 className="font-bold text-2xl">{t('syncedData')}</h2>
+        {summary.sync.length > 0 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground">{t('syncStatus')}</summary>
+            <ul className="mt-2 space-y-1">
+              {summary.sync.map((item) => (
+                <li key={item.kind}>
+                  {t(`sources.${item.kind}`)} · {format.when(new Date(item.at))}
+                  {item.partial ? ` · ${t('partialSync')}` : ''}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </div>
+      <Activity summary={summary} energy={energy} onRecord={onRecord} />
+      <Workouts summary={summary} />
+      <Recovery summary={summary} />
     </section>
   )
 }

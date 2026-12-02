@@ -766,7 +766,26 @@
     "invalid": "請檢查標題、分配比例和欄位長度。"
   },
   "HealthActivity": {
+    "todayTitle": "今日收支",
+    "energyTrend": "熱量收支",
+    "balanceView": "收支",
+    "deficitView": "缺口趨勢",
+    "loggedIntake": "已記攝取",
+    "totalExpenditure": "估算總消耗",
+    "estimatedSurplus": "估算熱量盈餘",
+    "mealsLogged": "已記 {count} 餐",
+    "restingAmount": "靜息 {value}",
+    "partialMeals": "按已記餐估算",
+    "expenditureIncomplete": "消耗資料不完整",
+    "energyMethod": "查看熱量計算方式",
     "Nutrition": {
+      "today": "今天",
+      "yesterday": "昨天",
+      "mealType": "餐次",
+      "useRecentLunch": "沿用上次（{value} kcal）",
+      "moreActions": "更多操作",
+      "recordSelectedDay": "補記這一天",
+      "close": "關閉記餐",
       "jumpToLog": "記一餐",
       "saveFor": "儲存{meal}",
       "title": "飲食記錄",
@@ -1517,6 +1536,7 @@
     "tracks_research_title": "移動操作機器人的定位、導航與操作可靠性"
   },
   "Health": {
+    "moreMetrics": "更多身體指標",
     "overview": "減重總覽",
     "checking": "正在驗證登入狀態…",
     "ownerOnly": "登入 Owner 賬號後可檢視個人計劃、身體指標和歷史記錄。",

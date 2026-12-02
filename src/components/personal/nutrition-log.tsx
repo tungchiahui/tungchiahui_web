@@ -1,11 +1,14 @@
 'use client'
 
+import { Dialog } from '@base-ui/react/dialog'
+import { ChevronRight, Plus, X } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
-import { type FormEvent, useId, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   type HealthSummary,
   healthSummarySchema,
+  type MealType,
   type MealUpdate,
   mealKcal,
   mealTypes,
@@ -69,24 +72,255 @@ function CalorieForm({
   )
 }
 
+export type MealEditorTarget = { date: string; meal: MealType }
+
+type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
+
+function MealDate({
+  today,
+  date,
+  onChange,
+  disabled = false,
+}: {
+  today: string
+  date: string
+  onChange: (date: string) => void
+  disabled?: boolean
+}) {
+  const t = useTranslations('HealthActivity.Nutrition')
+  const yesterday = shiftDay(today, -1)
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {[
+        { day: today, label: t('today') },
+        { day: yesterday, label: t('yesterday') },
+      ].map(({ day, label }) => (
+        <Button
+          key={day}
+          type="button"
+          aria-pressed={day === date}
+          className="h-10 rounded-lg border bg-background px-3 text-foreground aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+          onClick={() => onChange(day)}
+          disabled={disabled}
+        >
+          {label}
+        </Button>
+      ))}
+      <input
+        aria-label={t('date')}
+        type="date"
+        className={cn(fieldClass, 'min-w-0 max-w-full')}
+        value={date}
+        min={shiftDay(today, -89)}
+        max={today}
+        onChange={(event) => {
+          const selected = event.target.value
+          if (selected >= shiftDay(today, -89) && selected <= today) onChange(selected)
+        }}
+        disabled={disabled}
+      />
+    </div>
+  )
+}
+
+function MealEditor({
+  target,
+  summary,
+  status,
+  onSave,
+  onClose,
+}: {
+  target: MealEditorTarget
+  summary: HealthSummary
+  status: SaveStatus
+  onSave: (update: MealUpdate) => void
+  onClose: () => void
+}) {
+  const t = useTranslations('HealthActivity.Nutrition')
+  const format = useFormatter()
+  const input = useRef<HTMLInputElement>(null)
+  const [date, setDate] = useState(target.date)
+  const [meal, setMeal] = useState(target.meal)
+  const entryFor = (day: string, kind: MealType) =>
+    summary.meals.find((item) => item.date === day)?.entries.find((entry) => entry.meal === kind)
+  const entry = entryFor(date, meal)
+  const [value, setValue] = useState(entry?.kcal?.toString() ?? '')
+  const saving = status === 'saving'
+  const recentLunch =
+    meal === 'lunch'
+      ? summary.meals
+          .findLast(
+            (day) =>
+              day.date < date &&
+              day.entries.some((item) => item.meal === meal && item.source === 'manual'),
+          )
+          ?.entries.find((item) => item.meal === meal)?.kcal
+      : null
+  const choose = (day: string, kind: MealType) => {
+    if (day === date && kind === meal) return
+    setDate(day)
+    setMeal(kind)
+    setValue(entryFor(day, kind)?.kcal?.toString() ?? '')
+  }
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open && !saving) onClose()
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
+        <Dialog.Popup
+          initialFocus={input}
+          className="fixed inset-x-0 bottom-0 z-50 max-h-[90dvh] overflow-y-auto overscroll-contain rounded-t-3xl border bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:w-[min(28rem,calc(100%-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:p-6"
+        >
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <Dialog.Title className="font-semibold text-xl">{t('jumpToLog')}</Dialog.Title>
+            <Dialog.Close
+              render={
+                <Button
+                  className={cn(secondaryButton, 'size-9 p-0')}
+                  disabled={saving}
+                  aria-label={t('close')}
+                />
+              }
+            >
+              <X className="size-4" aria-hidden="true" />
+            </Dialog.Close>
+          </div>
+          <MealDate
+            today={summary.today}
+            date={date}
+            onChange={(day) => choose(day, meal)}
+            disabled={saving}
+          />
+          <fieldset
+            aria-label={t('mealType')}
+            className="mt-3 grid grid-cols-2 gap-2 min-[350px]:grid-cols-4"
+          >
+            {mealTypes.map((kind) => (
+              <Button
+                key={kind}
+                type="button"
+                aria-pressed={kind === meal}
+                className="h-10 rounded-lg border bg-background px-2 text-foreground aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                onClick={() => choose(date, kind)}
+                disabled={saving}
+              >
+                {t(`meals.${kind}`)}
+              </Button>
+            ))}
+          </fieldset>
+          <form
+            className="mt-4 space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (value.trim() === '' || saving) return
+              const parsed = mealKcal.safeParse(Number(value))
+              if (parsed.success) onSave({ action: 'record', date, meal, kcal: parsed.data })
+            }}
+          >
+            <label className="block space-y-1 text-sm">
+              <span>{t('caloriesFor', { meal: t(`meals.${meal}`) })}</span>
+              <input
+                ref={input}
+                className={cn(fieldClass, 'h-12 w-full font-medium text-lg tabular-nums')}
+                disabled={saving}
+                inputMode="numeric"
+                min={0}
+                max={20_000}
+                onChange={(event) => setValue(event.target.value)}
+                placeholder="kcal"
+                required
+                step={1}
+                type="number"
+                value={value}
+              />
+            </label>
+            {recentLunch != null && (
+              <Button
+                type="button"
+                className={secondaryButton}
+                disabled={saving}
+                onClick={() => setValue(String(recentLunch))}
+              >
+                {t('useRecentLunch', { value: format.number(recentLunch) })}
+              </Button>
+            )}
+            <Button
+              type="submit"
+              className="h-11 w-full rounded-xl"
+              disabled={saving || value.trim() === ''}
+            >
+              {t(saving ? 'saving' : 'save')}
+            </Button>
+          </form>
+          {status === 'error' && (
+            <p role="alert" className="mt-2 text-destructive text-sm">
+              {t('error')}
+            </p>
+          )}
+          <details className="mt-3 border-t pt-3 text-sm">
+            <summary className="cursor-pointer text-muted-foreground">{t('moreActions')}</summary>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {entry?.source !== 'skipped' && (
+                <Button
+                  className={secondaryButton}
+                  disabled={saving}
+                  onClick={() => onSave({ action: 'record', date, meal, kcal: null })}
+                >
+                  {t('skip')}
+                </Button>
+              )}
+              {entry && entry.source !== 'automatic' && (
+                <Button
+                  className={secondaryButton}
+                  disabled={saving}
+                  onClick={() => onSave({ action: 'restore', date, meal })}
+                >
+                  {t('removeOverride')}
+                </Button>
+              )}
+            </div>
+          </details>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}
+
 export function NutritionLog({
   summary,
+  editor,
+  onEdit,
   onSaved,
 }: {
   summary: HealthSummary
+  editor: MealEditorTarget | null
+  onEdit: (target: MealEditorTarget | null) => void
   onSaved: (summary: HealthSummary) => void
 }) {
   const t = useTranslations('HealthActivity.Nutrition')
   const format = useFormatter()
   const [selection, setSelection] = useState('')
-  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
-  const id = useId()
+  const [status, setStatus] = useState<SaveStatus>('idle')
+  const [editorStatus, setEditorStatus] = useState<SaveStatus>('idle')
+  const saving = useRef(false)
   const date = selection || summary.today
   const entries = summary.meals.find((day) => day.date === date)?.entries ?? []
   const recorded = entries.flatMap((entry) => (entry.kcal === null ? [] : [entry.kcal]))
   const formatKcal = (kcal: number) => `${format.number(kcal)} kcal`
+  const close = () => {
+    setEditorStatus('idle')
+    onEdit(null)
+  }
   const save = async (update: MealUpdate) => {
-    setStatus('saving')
+    if (saving.current) return
+    saving.current = true
+    const updateStatus = update.action === 'preset' ? setStatus : setEditorStatus
+    setStatus('idle')
+    updateStatus('saving')
     try {
       const result = await fetch('/api/ops/health/activity/meals', {
         method: 'PUT',
@@ -97,82 +331,69 @@ export function NutritionLog({
       })
       if (!result.ok) throw new Error('nutrition_save_failed')
       onSaved(healthSummarySchema.parse(await result.json()))
+      if (update.action !== 'preset') {
+        setSelection(update.date)
+        close()
+      }
       setStatus('saved')
     } catch {
-      setStatus('error')
+      updateStatus('error')
+    } finally {
+      saving.current = false
     }
   }
   return (
     <section id="health-food-log" className={`${panelClass} scroll-mt-24`} aria-label={t('title')}>
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-xl">{t('title')}</h3>
+          <h2 className="font-semibold text-xl">{t('title')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {recorded.length
               ? t('total', { value: formatKcal(recorded.reduce((sum, kcal) => sum + kcal, 0)) })
               : t('nothingLogged')}
           </p>
         </div>
-        <label htmlFor={id} className="flex items-center gap-2 text-sm">
-          <span className="shrink-0">{t('date')}</span>
-          <input
-            id={id}
-            type="date"
-            className={fieldClass}
-            value={date}
-            min={shiftDay(summary.today, -89)}
-            max={summary.today}
-            onChange={(event) => setSelection(event.target.value)}
-          />
-        </label>
+        <MealDate
+          today={summary.today}
+          date={date}
+          onChange={setSelection}
+          disabled={status === 'saving'}
+        />
       </div>
-      <div className="mt-4 divide-y border-y">
+      <ul className="mt-4 divide-y rounded-xl border">
         {mealTypes.map((meal) => {
           const entry = entries.find((record) => record.meal === meal)
           const name = t(`meals.${meal}`)
-          const fromPreset = entry?.source === 'automatic'
           return (
-            <div
-              className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
-              key={meal}
-            >
-              <div>
-                <p className="font-medium">{name}</p>
-                <p className="mt-1 text-muted-foreground">
-                  {entry?.kcal != null
-                    ? `${formatKcal(entry.kcal)} · ${t(`origin.${entry.source}`)}`
-                    : entry?.source === 'skipped'
-                      ? t('origin.skipped')
-                      : t('unrecorded')}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <CalorieForm
-                  key={`${date}/${meal}/${entry?.kcal}`}
-                  name={name}
-                  initial={entry?.kcal ?? null}
-                  disabled={status === 'saving'}
-                  onSave={(kcal) => void save({ action: 'record', date, meal, kcal })}
-                  placeholder="kcal"
-                  {...(fromPreset
-                    ? {
-                        clear: () => void save({ action: 'record', date, meal, kcal: null }),
-                        clearText: t('skip'),
-                      }
-                    : entry
-                      ? {
-                          clear: () => void save({ action: 'restore', date, meal }),
-                          clearText: t('removeOverride'),
-                        }
-                      : {})}
-                />
-              </div>
-            </div>
+            <li key={meal}>
+              <button
+                type="button"
+                className="flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50 sm:px-4"
+                disabled={status === 'saving'}
+                onClick={() => onEdit({ date, meal })}
+              >
+                <span className="font-medium">{name}</span>
+                <span className="flex min-w-0 items-center justify-end gap-2 text-right text-muted-foreground">
+                  <span className="tabular-nums">
+                    {entry?.kcal != null
+                      ? `${formatKcal(entry.kcal)} · ${t(`origin.${entry.source}`)}`
+                      : entry?.source === 'skipped'
+                        ? t('origin.skipped')
+                        : t('unrecorded')}
+                  </span>
+                  {entry ? (
+                    <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Plus className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                  )}
+                </span>
+              </button>
+            </li>
           )
         })}
-      </div>
+      </ul>
       <details className="mt-4">
-        <summary className="cursor-pointer font-medium">{t('presets')}</summary>
+        <summary className="cursor-pointer font-medium text-sm">{t('presets')}</summary>
         <p className="mt-2 text-sm text-muted-foreground">{t('presetDescription')}</p>
         <div className="mt-2 divide-y">
           {mealTypes.map((meal) => {
@@ -209,6 +430,15 @@ export function NutritionLog({
         <p role="status" className="mt-3 text-sm text-muted-foreground">
           {t(status)}
         </p>
+      )}
+      {editor && (
+        <MealEditor
+          target={editor}
+          summary={summary}
+          status={status === 'saving' ? status : editorStatus}
+          onSave={(update) => void save(update)}
+          onClose={close}
+        />
       )}
     </section>
   )
