@@ -29,6 +29,10 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   await expect(workouts.getByText('1 场运动')).toBeVisible()
   await workouts.locator('summary').click()
   await expect(workouts.getByText('最高心率')).toBeVisible()
+  await workouts.getByRole('button', { name: '重置筛选' }).click()
+  await expect(workouts.getByLabel('运动类型')).toHaveValue('all')
+  await expect(workouts.getByLabel('日期范围')).toHaveValue('30')
+  await expect(workouts.getByText('3 场运动')).toBeVisible()
 
   const meals = page.getByRole('region', { name: '饮食记录' })
   await meals.getByText('设置每日固定餐').click()
@@ -50,11 +54,14 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   await expect(meals.getByText('已记录摄入 1,000 kcal')).toBeVisible()
   await expect(today).toContainText('1,000 kcal')
   await expect(energy.getByRole('img', { name: '热量收支' }).locator('rect')).toHaveCount(0)
-  await energy.getByRole('button', { name: '缺口趋势' }).click()
-  await expect(energy.getByRole('img', { name: '估算热量缺口' })).toBeVisible()
+  await expect(energy.getByRole('img', { name: '热量收支' }).locator('path')).toHaveCount(3)
+  await expect(
+    energy.getByRole('img', { name: '热量收支' }).locator('path[stroke-dasharray]'),
+  ).toHaveCount(1)
+  await expect(energy.getByText('估算热量缺口', { exact: true }).first()).toBeVisible()
 
-  await today.getByRole('button', { name: '记一餐' }).click()
-  await mealEditor.getByRole('button', { name: '昨天', exact: true }).click()
+  await meals.getByRole('button', { name: '昨天', exact: true }).click()
+  await meals.getByRole('button', { name: '记一餐' }).click()
   const yesterday = await mealEditor.getByLabel('记餐日期').inputValue()
   await mealEditor.getByRole('button', { name: '午餐', exact: true }).click()
   await mealEditor.getByRole('spinbutton', { name: '午餐热量（kcal）' }).fill('0')

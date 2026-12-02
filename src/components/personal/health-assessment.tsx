@@ -9,7 +9,6 @@ import { type AssessmentGrade, assessMetric, assessmentSources } from '@/health/
 import { type Measurement, measurementDay, type OwnerHealthSnapshot } from '@/health/contracts'
 import {
   compositionMassMetric,
-  compositionPercentage,
   compositionPercentageMetric,
   type DisplayMetricKey,
   displayMetricDefinitions,
@@ -71,15 +70,30 @@ export function HealthMetricAssessment({
       : new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(number)
   const massMetric = compositionMassMetric(metric)
   const percentageMetric = massMetric ? compositionPercentageMetric(massMetric) : null
-  const percentage = massMetric ? compositionPercentage(row, massMetric) : null
-  const massValue = massMetric ? displayMetricValue(row, massMetric) : null
-  const canShowMass =
-    massValue !== null ||
-    (open &&
-      massMetric === 'waterMass' &&
-      snapshot.measurements.some(
-        (measurement) => displayMetricValue(measurement, massMetric) !== null,
-      ))
+  const extraMetric =
+    percentageMetric === 'bodyFat'
+      ? 'leanMass'
+      : percentageMetric === 'musclePercentage'
+        ? 'skeletalMuscleMass'
+        : null
+  const compositionMetrics: DisplayMetricKey[] =
+    massMetric && percentageMetric ? [percentageMetric, massMetric] : []
+  if (extraMetric) compositionMetrics.push(extraMetric)
+  const composition = compositionMetrics.map((key) => {
+    const measured = displayMetricValue(row, key)
+    const isPercentage = key === percentageMetric
+    const chartAvailable =
+      measured !== null ||
+      (open &&
+        (key === extraMetric || key === 'waterMass') &&
+        snapshot.measurements.some((measurement) => displayMetricValue(measurement, key) !== null))
+    return {
+      key,
+      value: isPercentage ? formatPercentage(measured) : measured === null ? '—' : format(measured),
+      unit: isPercentage ? t('units.percent') : t('units.kg'),
+      chartAvailable,
+    }
+  })
   const hasTrend = metric !== 'physiqueRating'
   const latestChartRow =
     open && hasTrend
@@ -115,7 +129,7 @@ export function HealthMetricAssessment({
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
-        if (value) setViewMetric(metric)
+        setViewMetric(metric)
       }}
     >
       <Dialog.Trigger
@@ -149,26 +163,22 @@ export function HealthMetricAssessment({
             />
           </div>
           <div className="mt-6 flex flex-wrap items-end justify-between gap-3">
-            {massMetric && percentageMetric ? (
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-3" data-testid="composition-values">
-                <div>
-                  <dt className="text-muted-foreground text-xs">
-                    {t(`metrics.${percentageMetric}`)}
-                  </dt>
-                  <dd className="mt-2 font-semibold text-3xl tabular-nums">
-                    {formatPercentage(percentage)}{' '}
-                    <span className="font-normal text-muted-foreground text-sm">%</span>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-muted-foreground text-xs">{t(`metrics.${massMetric}`)}</dt>
-                  <dd className="mt-2 font-semibold text-3xl tabular-nums">
-                    {massValue === null ? '—' : format(massValue)}{' '}
-                    <span className="font-normal text-muted-foreground text-sm">
-                      {t('units.kg')}
-                    </span>
-                  </dd>
-                </div>
+            {composition.length > 0 ? (
+              <dl
+                className={`grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3 ${
+                  extraMetric ? 'min-[480px]:grid-cols-3' : ''
+                }`}
+                data-testid="composition-values"
+              >
+                {composition.map(({ key, value, unit }) => (
+                  <div key={key}>
+                    <dt className="text-muted-foreground text-xs">{t(`metrics.${key}`)}</dt>
+                    <dd className="mt-2 font-semibold text-2xl tabular-nums sm:text-3xl">
+                      {value}{' '}
+                      <span className="font-normal text-muted-foreground text-sm">{unit}</span>
+                    </dd>
+                  </div>
+                ))}
               </dl>
             ) : (
               <p className="font-semibold text-4xl tabular-nums">
@@ -190,33 +200,24 @@ export function HealthMetricAssessment({
               {t('assessment.reportReference', { date: assessment.reportDate })}
             </p>
           )}
-          {massMetric && percentageMetric && (
+          {composition.length > 0 && (
             <fieldset
               className="mt-5 flex min-w-0 flex-wrap gap-2"
               aria-label={t('assessment.compositionView')}
             >
-              <Button
-                className={
-                  viewMetric === percentageMetric
-                    ? ''
-                    : 'border bg-card text-foreground hover:bg-muted'
-                }
-                aria-pressed={viewMetric === percentageMetric}
-                disabled={percentage === null}
-                onClick={() => setViewMetric(percentageMetric)}
-              >
-                {t(`metrics.${percentageMetric}`)} (%)
-              </Button>
-              <Button
-                className={
-                  viewMetric === massMetric ? '' : 'border bg-card text-foreground hover:bg-muted'
-                }
-                aria-pressed={viewMetric === massMetric}
-                disabled={!canShowMass}
-                onClick={() => setViewMetric(massMetric)}
-              >
-                {t(`metrics.${massMetric}`)} ({t('units.kg')})
-              </Button>
+              {composition.map(({ key, unit, chartAvailable }) => (
+                <Button
+                  key={key}
+                  className={
+                    viewMetric === key ? '' : 'border bg-card text-foreground hover:bg-muted'
+                  }
+                  aria-pressed={viewMetric === key}
+                  disabled={!chartAvailable}
+                  onClick={() => setViewMetric(key)}
+                >
+                  {t(`metrics.${key}`)} ({unit})
+                </Button>
+              ))}
             </fieldset>
           )}
           {bands.length > 0 && (
@@ -305,10 +306,12 @@ export function HealthMetricAssessment({
 
             {source === 'baseline' &&
               snapshot.referenceProfile?.reportReference &&
-              (massMetric === 'muscleMass' ||
-                massMetric === 'proteinMass' ||
-                metric === 'basalMetabolism' ||
-                metric === 'visceralFat') && (
+              (viewMetric === 'musclePercentage' ||
+                viewMetric === 'muscleMass' ||
+                viewMetric === 'proteinPercentage' ||
+                viewMetric === 'proteinMass' ||
+                viewMetric === 'basalMetabolism' ||
+                viewMetric === 'visceralFat') && (
                 <p className="text-muted-foreground text-xs">{t('assessment.reportMismatch')}</p>
               )}
             {source === 'baseline' && (

@@ -355,8 +355,6 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
     await expect(nutrition.locator('details')).toHaveJSProperty('open', true)
     await expect(nutrition.getByRole('heading', { name: planCopy.nutrition_budget })).toBeVisible()
     const overview = page.getByRole('region', { name: copy.overview, exact: true })
-    await expect(overview.getByRole('article')).toHaveCount(3)
-    await overview.getByText(copy.moreMetrics, { exact: true }).click()
     await expect(overview.getByRole('article')).toHaveCount(10)
     await expect(chart.getByLabel(copy.range)).toHaveValue('180')
     await expect(chart.getByLabel(copy.smoothingWindow)).toHaveValue('7')
@@ -576,7 +574,7 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   await page.goto('/weight-loss')
   await expect(page.locator('#health-trend svg')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 2000 })
-  const overview = page.getByRole('region', { name: '减重总览', exact: true })
+  const overview = page.getByRole('region', { name: '身体指标', exact: true })
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await overview.screenshot({ path: test.info().outputPath('health-overview-mobile.png') })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -609,7 +607,6 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   expect(await chart.locator('svg').innerHTML()).not.toMatch(/NaN|Infinity/)
   emptySupplementaryMetrics = true
   await page.reload()
-  await overview.getByText('更多身体指标', { exact: true }).click()
   for (const name of ['身体评分', '代谢年龄']) {
     const card = overview.getByRole('article').filter({
       has: page.getByRole('heading', { name, exact: true }),
@@ -712,7 +709,7 @@ test('nutrition and body targets only display to the Owner', async ({ page }) =>
   role = 'owner'
   await page.reload()
   const chart = page.locator('#health-trend')
-  const overview = page.getByRole('region', { name: '减重总览' })
+  const overview = page.getByRole('region', { name: '身体指标' })
   await expect(overview.getByText('阶段目标', { exact: true }).locator('..')).toContainText(
     '78.5 kg',
   )
