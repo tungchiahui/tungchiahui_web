@@ -402,11 +402,13 @@ variable `TCR_REGISTRY` 设为 `ccr.ccs.tencentyun.com`，并在该地域配置�
 
 ```dotenv
 TUNGCHIAHUI_TCR_REGISTRY=hkccr.ccs.tencentyun.com
-TCR_PULL_USERNAME=
-TCR_PULL_PASSWORD=
+TCR_PULL_USERNAME=anonymous
+TCR_PULL_PASSWORD=anonymous
 ```
 
-将用户名和密码填入服务器自己的文件。常驻 Host Coordinator 每轮重新读取 `.env`。
+当五个镜像仓库均可匿名拉取时，两项固定的 `anonymous` 表示公开拉取模式，服务器不会将它们
+作为凭据发给 TCR。这对值可以由上一代配置校验器读取。私有仓库使用单独的拉取账号和密码替换
+两项值。常驻 Host Coordinator 每轮重新读取 `.env`。
 启用 TCR 的新自动发布会等待约三分钟，再尝试从 TCR 准备完整运行镜像集合。
 获取窗口最长五分钟，TCR 缺少镜像、获取失败或不支持镜像选择的旧版本会使用 GHCR。
 用 Host Coordinator 日志中的 `host_release_registry_selected` 或 `host_release_registry_fallback`

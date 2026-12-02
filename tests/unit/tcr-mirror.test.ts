@@ -25,6 +25,19 @@ describe('Tencent Cloud release mirror', () => {
         DEPLOYMENT_REGISTRY_TOKEN: 'mirror-only',
       },
     })
+    expect(
+      configuredTcr(
+        {
+          ...environment,
+          TCR_PULL_USERNAME: 'anonymous',
+          TCR_PULL_PASSWORD: 'anonymous',
+        },
+        canonical,
+      ),
+    ).toEqual({
+      repository: `${domain}/tungchiahui/tungchiahui_web`,
+      credentials: {},
+    })
     expect(configuredTcr({}, canonical)).toBeUndefined()
     expect(configuredTcr(environment, 'ghcr.io/example/site')).toBeUndefined()
     expect(() => configuredTcr({ ...environment, TCR_PULL_PASSWORD: '' }, canonical)).toThrow()
