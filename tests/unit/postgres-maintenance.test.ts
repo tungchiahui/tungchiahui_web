@@ -35,6 +35,7 @@ import {
 import {
   copyPostgresColdData,
   HostPostgresMaintenance,
+  resolvePostgresMaintenanceImage,
   runningPostgresMatchesDigest,
   verifyPostgresColdData,
 } from '../../src/maintenance/postgres-host'
@@ -59,6 +60,12 @@ const target = {
   backupId: '20261113-000000F',
   mode: 'preflight',
 } as const
+const mirrorTarget = {
+  ...target,
+  newDigest: target.oldDigest,
+  oldRegistry: 'ghcr.io',
+  newRegistry: 'hkccr.ccs.tencentyun.com',
+} as const
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), 'postgres-maintenance-'))
   directories.push(directory)
@@ -71,8 +78,8 @@ function fixture() {
     stop: vi.fn(async () => {}),
     coldCopy: vi.fn(async () => 'd'.repeat(64)),
     verifyColdCopy: vi.fn(async () => {}),
-    start: vi.fn(async (_digest: string) => {}),
-    verify: vi.fn(async (_digest: string) => {}),
+    start: vi.fn<PostgresMaintenancePlatform['start']>(async () => {}),
+    verify: vi.fn<PostgresMaintenancePlatform['verify']>(async () => {}),
     backup: vi.fn(async () => ({ backupId: 'post-maintenance-full' })),
     resume: vi.fn(async () => {}),
   } satisfies PostgresMaintenancePlatform
@@ -101,15 +108,15 @@ function fixture() {
     const lease = { leaseOwner: 'host:test', fencingToken: claimed.fencingToken }
     return { operation: startInfrastructureOperation(path, claimed.id, lease), lease }
   }
-  async function preflight() {
-    create(target)
+  async function preflight(input = postgresMaintenanceTargetSchema.parse(target)) {
+    create(input)
     const claimed = claim()
     return executePostgresMaintenance(path, claimed.operation, claimed.lease, platform)
   }
-  async function executeTarget() {
-    const planned = await preflight()
+  async function executeTarget(input = postgresMaintenanceTargetSchema.parse(target)) {
+    const planned = await preflight(input)
     return postgresMaintenanceTargetSchema.parse({
-      ...target,
+      ...input,
       mode: 'execute',
       preflightOperationId: planned.id,
       restoreEvidenceSha256: 'e'.repeat(64),
@@ -214,6 +221,9 @@ describe('audited PostgreSQL image maintenance', () => {
     ).toEqual(target)
     for (const invalid of [
       { ...target, newDigest: target.oldDigest },
+      { ...mirrorTarget, newRegistry: 'ghcr.io' },
+      { ...mirrorTarget, newRegistry: undefined },
+      { ...mirrorTarget, newRegistry: 'example.com' },
       { ...target, oldDigest: 'latest' },
       { ...target, environment: 'local' },
       { ...target, shell: 'anything' },
@@ -228,6 +238,74 @@ describe('audited PostgreSQL image maintenance', () => {
         'ci-maintenance-001',
       ),
     ).toThrow('operator')
+  })
+  it('keeps the approved GHCR and anonymous TCR references distinct for the same digest', () => {
+    const command = parseSiteCommand([
+      'postgres-image',
+      'preflight',
+      '--old-digest',
+      mirrorTarget.oldDigest,
+      '--new-digest',
+      mirrorTarget.newDigest,
+      '--old-registry',
+      mirrorTarget.oldRegistry,
+      '--new-registry',
+      mirrorTarget.newRegistry,
+      '--candidate-sha',
+      mirrorTarget.candidateSha,
+      '--backup-id',
+      mirrorTarget.backupId,
+      '--reason',
+      'Verify PostgreSQL mirror',
+      '--idempotency-key',
+      'postgres-mirror-preflight-001',
+    ])
+    if (command.kind !== 'postgres-image-maintenance') throw new Error('Unexpected CLI command')
+    expect(command.target).toEqual(mirrorTarget)
+    const canonical = 'ghcr.io/tungchiahui/tungchiahui_web'
+    const environment = {
+      TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY: canonical,
+      DEPLOYMENT_REGISTRY_TOKEN: 'ghcr-only',
+    }
+    expect(resolvePostgresMaintenanceImage(environment, command.target, 'old').reference).toBe(
+      `${canonical}-postgres@${mirrorTarget.oldDigest}`,
+    )
+    expect(resolvePostgresMaintenanceImage(environment, command.target, 'new')).toMatchObject({
+      reference: `${mirrorTarget.newRegistry}/tungchiahui/tungchiahui_web-postgres@${mirrorTarget.newDigest}`,
+      credentials: {},
+    })
+    expect(resolvePostgresMaintenanceImage(environment, command.target, 'new').credentials).toEqual(
+      {},
+    )
+    expect(() =>
+      resolvePostgresMaintenanceImage(
+        { ...environment, TUNGCHIAHUI_TCR_REGISTRY: '' },
+        command.target,
+        'new',
+      ),
+    ).toThrow('configured TCR mirror')
+  })
+  it('binds the switch to the preflight registries and rolls back using the original side', async () => {
+    const f = fixture()
+    const planned = await f.executeTarget(postgresMaintenanceTargetSchema.parse(mirrorTarget))
+    const run = async (target: PostgresMaintenanceTarget) => {
+      f.create(target)
+      const claimed = f.claim()
+      return executePostgresMaintenance(f.path, claimed.operation, claimed.lease, f.platform)
+    }
+    const changed = postgresMaintenanceTargetSchema.parse({
+      ...planned,
+      oldRegistry: mirrorTarget.newRegistry,
+      newRegistry: mirrorTarget.oldRegistry,
+    })
+    expect((await run(changed)).phase).toBe('postgres-image-rejected')
+    expect(f.platform.quiesce).not.toHaveBeenCalled()
+    f.platform.verify.mockRejectedValueOnce(new Error('Injected TCR candidate failure'))
+    expect((await run(planned)).phase).toBe('postgres-image-reverted')
+    expect(f.platform.start.mock.calls).toEqual([
+      [planned, 'new'],
+      [planned, 'old'],
+    ])
   })
   it('parses the normal operator CLI with a stable replay key', () => {
     const command = parseSiteCommand([
@@ -314,7 +392,8 @@ describe('audited PostgreSQL image maintenance', () => {
   })
   it('completes switch, cold-copy evidence, backup and original consumer restoration', async () => {
     const f = fixture()
-    f.create(await f.executeTarget())
+    const execute = await f.executeTarget()
+    f.create(execute)
     const claimed = f.claim()
     const result = await executePostgresMaintenance(
       f.path,
@@ -325,7 +404,7 @@ describe('audited PostgreSQL image maintenance', () => {
     expect(result.status).toBe('completed')
     expect(result.result?.phase).toBe('verified')
     expect(result.result?.coldCopySha256).toBe('d'.repeat(64))
-    expect(f.platform.start).toHaveBeenCalledExactlyOnceWith(target.newDigest)
+    expect(f.platform.start).toHaveBeenCalledExactlyOnceWith(execute, 'new')
     expect(f.platform.backup).toHaveBeenCalledTimes(1)
     expect(
       listControlAuditEvents(f.path, result.id).filter(
@@ -360,7 +439,8 @@ describe('audited PostgreSQL image maintenance', () => {
     'resume',
   ] as const)('recovers a failure in %s with the original service state', async (step) => {
     const f = fixture()
-    f.create(await f.executeTarget())
+    const execute = await f.executeTarget()
+    f.create(execute)
     const claimed = f.claim()
     f.platform[step].mockRejectedValueOnce(new Error('Injected failure'))
     const result = await executePostgresMaintenance(
@@ -372,7 +452,7 @@ describe('audited PostgreSQL image maintenance', () => {
     expect(result.status).toBe('failed')
     expect(f.platform.resume).toHaveBeenCalled()
     if (!['quiesce', 'drain'].includes(step))
-      expect(f.platform.start).toHaveBeenLastCalledWith(target.oldDigest)
+      expect(f.platform.start).toHaveBeenLastCalledWith(execute, 'old')
   })
   it('keeps maintenance and exclusivity when both candidate and old image verification fail', async () => {
     const f = fixture()
@@ -454,7 +534,10 @@ describe('audited PostgreSQL image maintenance', () => {
         f.platform,
       )
       expect(result.phase).toBe('postgres-image-reverted')
-      expect(f.platform.start).toHaveBeenLastCalledWith(target.oldDigest)
+      expect(f.platform.start).toHaveBeenLastCalledWith(
+        expect.objectContaining({ oldDigest: target.oldDigest }),
+        'old',
+      )
       expect(isPostgresMaintenanceActive(f.path)).toBe(false)
     },
   )

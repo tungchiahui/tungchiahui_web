@@ -59,7 +59,11 @@ import {
   restoreHostGeneration,
   stageHostGeneration,
 } from '../../src/host-release/state'
-import { postgresMaintenanceTargetSchema } from '../../src/maintenance/postgres-contracts'
+import {
+  type PostgresMaintenanceImage,
+  type PostgresMaintenanceTarget,
+  postgresMaintenanceTargetSchema,
+} from '../../src/maintenance/postgres-contracts'
 import { executePostgresMaintenance } from '../../src/maintenance/postgres-engine'
 import { HostPostgresMaintenance } from '../../src/maintenance/postgres-host'
 import { SearchIndexRepository } from '../../src/search/repository'
@@ -2171,12 +2175,16 @@ async function verifyPostgresImageMaintenance() {
             'SQLite maintenance status failed while PostgreSQL was stopped',
           )
         }
-        override async verify(digest: string, database: Readonly<Record<string, unknown>>) {
-          if (rejectCandidate && digest === newDigest && !this.rejected) {
+        override async verify(
+          target: PostgresMaintenanceTarget,
+          image: PostgresMaintenanceImage,
+          database: Readonly<Record<string, unknown>>,
+        ) {
+          if (rejectCandidate && image === 'new' && !this.rejected) {
             this.rejected = true
             throw new Error('Injected candidate rejection')
           }
-          await super.verify(digest, database)
+          await super.verify(target, image, database)
         }
       }
       const result = new DisposableMaintenance(settings, operationId)
@@ -2263,7 +2271,7 @@ async function verifyPostgresImageMaintenance() {
       },
       'postgres-image-upgrade',
     )
-    await host.start(newDigest)
+    await host.start(target, 'new')
     releaseHostExecutor(path, owner)
     reconcileInfrastructureOperations(path)
     requeueDeploymentOperationForReconciliation(path, accepted.id)

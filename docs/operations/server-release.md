@@ -417,5 +417,9 @@ TCR_PULL_PASSWORD=anonymous
 启用 TCR 的新自动发布会等待约三分钟，再尝试从 TCR 准备完整运行镜像集合。
 获取窗口最长五分钟，TCR 缺少镜像、获取失败或不支持镜像选择的旧版本会使用 GHCR。
 用 Host Coordinator 日志中的 `host_release_registry_selected` 或 `host_release_registry_fallback`
-确认实际选择，再核对原有生产回执。暂停 TCR 可以在服务器显式设置空的 `TUNGCHIAHUI_TCR_REGISTRY=`，
+确认实际选择，再核对原有生产回执和运行容器的仓库引用。选定 TCR 时会切换 Digest 相同的
+独立组件引用，回退 GHCR 时会复用 Digest 相同的组件。控制该行为的 Host Coordinator
+由前一次发布安装，因此从旧版过渡时用下一次有制品的新发布确认引用。PostgreSQL 仍通过
+[数据库镜像维护](postgres-image-maintenance.md#受审计入口与生产授权清单)切换。
+暂停 TCR 可以在服务器显式设置空的 `TUNGCHIAHUI_TCR_REGISTRY=`，
 并在 GitHub 将 `TCR_SYNC_ENABLED` 设为 `false`。

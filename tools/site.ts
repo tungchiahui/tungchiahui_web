@@ -96,6 +96,7 @@ Recovery:
 Maintenance:
   release-pull enable|disable --confirm RELEASE-PULL-PRODUCTION --reason <reason>
   postgres-image preflight|execute --old-digest sha256:<digest> --new-digest sha256:<digest>
+    [--old-registry <approved-domain> --new-registry <approved-domain>]
     --candidate-sha <40-char-sha> --backup-id <full-backup-id>
     --reason <text> --idempotency-key <stable-key>
     Execute additionally requires --preflight-operation <uuid>

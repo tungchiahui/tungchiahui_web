@@ -125,21 +125,22 @@ async function resolveDeploymentArtifacts(
   return { release: await resolveHostRelease(repository, sha, digest, environment), repository }
 }
 
-function retainRunningImage(current: string, candidate: string) {
+export function releaseServiceImage(current: string, candidate: string, preferMirror: boolean) {
   const digest = candidate.split('@')[1]
-  return digest && current.endsWith(`@${digest}`) ? current : candidate
+  return !preferMirror && digest && current.endsWith(`@${digest}`) ? current : candidate
 }
 
 function convergenceRequest(
   request: ProvisionRequest,
   before: ConvergenceSnapshot,
 ): ProvisionRequest {
+  const preferMirror = request.releaseMirrorRepository !== undefined
   let pgbouncerImage = request.pgbouncerImage
   try {
     const topology = readFileSync(join(request.sourceRoot, 'ops/production/compose.yaml'), 'utf8')
     const source = pgbouncerReferenceFromTopology(topology)
     const running = pgbouncerReferenceFromTopology(before.files['compose.yaml'] ?? '')
-    const target = retainRunningImage(running, pgbouncerImage ?? source)
+    const target = releaseServiceImage(running, pgbouncerImage ?? source, preferMirror)
     pgbouncerImage = target === source ? undefined : target
   } catch {
     // Legacy topology is handled by the ordinary provision path.
@@ -147,8 +148,8 @@ function convergenceRequest(
   const { pgbouncerImage: _, ...other } = request
   return {
     ...other,
-    serviceImage: retainRunningImage(before.serviceImage, request.serviceImage),
-    recoveryImage: retainRunningImage(before.recoveryImage, request.recoveryImage),
+    serviceImage: releaseServiceImage(before.serviceImage, request.serviceImage, preferMirror),
+    recoveryImage: releaseServiceImage(before.recoveryImage, request.recoveryImage, preferMirror),
     ...(pgbouncerImage === undefined ? {} : { pgbouncerImage }),
   }
 }

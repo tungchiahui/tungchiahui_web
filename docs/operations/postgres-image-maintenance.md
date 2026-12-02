@@ -236,6 +236,12 @@ CLI 返回可查询的 Operation ID。通过既有
 执行中断由 Supervisor Fence 后接续同一 Operation；回退失败的 `recovery-required` 保持状态
 等待明确恢复处理。
 
+只切换仓库、保留同一个 OCI Digest 时，先确认生产源站可读取 TCR 上的精确镜像。两个命令
+都传 `--old-registry ghcr.io --new-registry hkccr.ccs.tencentyun.com`，旧、新 Digest 均填写
+当前完整 Digest，`--candidate-sha` 使用该数据库镜像的 OCI Revision。预检核对当前容器的
+旧仓库引用以及两边指向相同的本地 Image ID；切换仍需按下表提供恢复证据并安排维护窗口。
+失败时恢复预检记录的旧仓库引用。已切到 TCR 的主机做后续镜像维护时，同样显式指定其旧仓库。
+
 `restoreEvidenceSha256` 是 Owner/Operator 审阅的独立恢复报告引用。入口验证格式并在 Target
 中持久记录该 SHA。报告需要绑定 Backup ID/Manifest、旧/新镜像、恢复目标、Ledger/业务摘要、
 四语言搜索、权限和耗时；生产报告完成后才能填写真实值。自动预检另外完整读回两端备份对象。

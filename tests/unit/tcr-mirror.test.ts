@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { releaseServiceImage } from '../../src/host-release/coordinator'
 import {
   mirroredPgBouncerReference,
   pgbouncerReferenceFromTopology,
@@ -11,6 +12,14 @@ const domain = 'hkccr.ccs.tencentyun.com'
 const digest = `sha256:${'a'.repeat(64)}`
 
 describe('Tencent Cloud release mirror', () => {
+  it('converges shared components to TCR without rebinding them on same-digest GHCR fallback', () => {
+    const original = `${canonical}-service@${digest}`
+    const mirrored = `${tcrRepository(domain)}-service@${digest}`
+    const replacement = `${canonical}-service@sha256:${'b'.repeat(64)}`
+    expect(releaseServiceImage(original, mirrored, true)).toBe(mirrored)
+    expect(releaseServiceImage(mirrored, original, false)).toBe(mirrored)
+    expect(releaseServiceImage(mirrored, replacement, false)).toBe(replacement)
+  })
   it('uses only the configured pull identity and approved TCR namespace', () => {
     const environment = {
       TUNGCHIAHUI_TCR_REGISTRY: domain,
