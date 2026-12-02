@@ -398,17 +398,24 @@ variable `TCR_REGISTRY` 设为 `ccr.ccs.tencentyun.com`，并在该地域配置�
 同步工作流按组件和 Digest 复制，重跑可复用已同步镜像。历史版本可由管理员按 GHCR
 发布记录和已验证的组件 Digest 单独补传，现有旧镜像继续可从 GHCR 回滚。
 
-先确认生产当前版本支持镜像选择，且可回滚代际识别 TCR 配置字段。验证生产主机能以独立拉取身份访问 TCR 后，在服务器原有的 `/etc/tungchiahui/.env` 中设置
+公开香港镜像可以直接使用默认匿名拉取。旧的生产 `.env` 若尚无 TCR 配置字段，
+升级后自动使用香港 TCR 优先、GHCR 回退。若曾显式将 `TUNGCHIAHUI_TCR_REGISTRY` 设为空，
+删除该配置行可恢复默认行为。
+
+若使用私有仓库或需要覆盖默认地域，先确认生产当前版本支持镜像选择，
+且可回滚代际识别 TCR 配置字段，再编辑服务器原有的 `/etc/tungchiahui/.env`。
 
 ```dotenv
 TUNGCHIAHUI_TCR_REGISTRY=hkccr.ccs.tencentyun.com
-TCR_PULL_USERNAME=
-TCR_PULL_PASSWORD=
+TCR_PULL_USERNAME=anonymous
+TCR_PULL_PASSWORD=anonymous
 ```
 
-将用户名和密码填入服务器自己的文件。常驻 Host Coordinator 每轮重新读取 `.env`。
+当五个镜像仓库均可匿名拉取时，两项固定的 `anonymous` 表示公开拉取模式，服务器不会将它们
+作为凭据发给 TCR。这对值可以由上一代配置校验器读取。私有仓库使用单独的拉取账号和密码替换
+两项值。常驻 Host Coordinator 每轮重新读取 `.env`。
 启用 TCR 的新自动发布会等待约三分钟，再尝试从 TCR 准备完整运行镜像集合。
 获取窗口最长五分钟，TCR 缺少镜像、获取失败或不支持镜像选择的旧版本会使用 GHCR。
 用 Host Coordinator 日志中的 `host_release_registry_selected` 或 `host_release_registry_fallback`
-确认实际选择，再核对原有生产回执。暂停 TCR 可以在服务器清空 `TUNGCHIAHUI_TCR_REGISTRY`，
+确认实际选择，再核对原有生产回执。暂停 TCR 可以在服务器显式设置空的 `TUNGCHIAHUI_TCR_REGISTRY=`，
 并在 GitHub 将 `TCR_SYNC_ENABLED` 设为 `false`。

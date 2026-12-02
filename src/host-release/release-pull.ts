@@ -22,6 +22,7 @@ import {
   setReleasePullEnabled,
   writeReleasePull,
 } from './publication-state'
+import { configuredTcr } from './tcr'
 
 // A new GHCR publication is visible before the independent TCR workflow starts.
 const mirrorPublicationGraceMilliseconds = 180_000
@@ -142,9 +143,7 @@ export async function pollPublishedRelease(
       return
     }
     if (
-      environment.TUNGCHIAHUI_TCR_REGISTRY &&
-      environment.TCR_PULL_USERNAME &&
-      environment.TCR_PULL_PASSWORD &&
+      configuredTcr(environment, environment.TUNGCHIAHUI_DEPLOYMENT_IMAGE_REPOSITORY ?? '') &&
       run.updated_at &&
       now.getTime() < Date.parse(run.updated_at) + mirrorPublicationGraceMilliseconds
     ) {
