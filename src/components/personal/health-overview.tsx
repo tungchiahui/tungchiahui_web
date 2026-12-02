@@ -15,8 +15,10 @@ import { metricSeries } from '@/health/trends'
 import { HealthMetricAssessment } from './health-assessment'
 import { panelClass } from './tracker-toolbar'
 
-const primaryMetrics = ['weight', 'bodyFat', 'musclePercentage'] as const
-const additionalMetrics = [
+const bodyMetrics = [
+  'weight',
+  'bodyFat',
+  'musclePercentage',
   'proteinPercentage',
   'bmi',
   'bodyWater',
@@ -25,11 +27,6 @@ const additionalMetrics = [
   'bodyScore',
   'metabolicAge',
 ] as const
-const relatedMetrics = {
-  bodyFat: ['fatMass', 'leanMass'],
-  musclePercentage: ['muscleMass', 'skeletalMuscleMass'],
-} as const
-
 export function HealthOverview({
   snapshot,
   children,
@@ -73,8 +70,6 @@ export function HealthOverview({
     const points = hasTrend
       ? metricSeries(snapshot.measurements, metric, 'smooth', from, today)
       : []
-    const related =
-      metric === 'bodyFat' || metric === 'musclePercentage' ? relatedMetrics[metric] : []
     const first = points[0],
       last = points.at(-1)
     const change =
@@ -90,12 +85,7 @@ export function HealthOverview({
     const Icon =
       change === null || change === 0 ? Minus : change < 0 ? ArrowDownRight : ArrowUpRight
     return (
-      <article
-        key={metric}
-        className={`min-w-0 rounded-2xl border bg-card p-3 sm:p-5 ${
-          metric === 'weight' ? 'col-span-2 sm:col-span-1' : ''
-        }`}
-      >
+      <article key={metric} className="min-w-0 rounded-2xl border bg-card p-3 sm:p-5">
         <h2 className="font-medium text-muted-foreground text-sm">{t(`metrics.${metric}`)}</h2>
         <p className="mt-3 break-words font-semibold text-2xl tabular-nums sm:text-3xl tracking-tight">
           {latest && (metric === 'musclePercentage' || metric === 'proteinPercentage')
@@ -123,18 +113,6 @@ export function HealthOverview({
               {t('effectiveDays', { count: weightDays.length })}
             </p>
           </div>
-        )}
-        {related.length > 0 && (
-          <dl className="mt-2 space-y-1 text-xs">
-            {related.map((key) => (
-              <div className="flex flex-wrap items-baseline justify-between gap-x-1.5" key={key}>
-                <dt className="text-muted-foreground">{t(`metrics.${key}`)}</dt>
-                <dd className="whitespace-nowrap font-medium tabular-nums">
-                  {format(displayMetricValue(latest, key))} {t('units.kg')}
-                </dd>
-              </div>
-            ))}
-          </dl>
         )}
         {hasTrend && (
           <>
@@ -181,16 +159,10 @@ export function HealthOverview({
   }
   return (
     <section className="space-y-4" aria-label={t('overview')}>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {primaryMetrics.map(renderMetric)}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+        {bodyMetrics.map(renderMetric)}
       </div>
       {children}
-      <details className="rounded-2xl border bg-card px-4 py-3">
-        <summary className="cursor-pointer font-medium text-sm">{t('moreMetrics')}</summary>
-        <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {additionalMetrics.map(renderMetric)}
-        </div>
-      </details>
       <div className={`${panelClass} grid gap-5 sm:grid-cols-3`}>
         <div>
           <p className="text-muted-foreground text-xs">{t('checkpoint')}</p>

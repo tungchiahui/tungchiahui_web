@@ -768,8 +768,6 @@
   "HealthActivity": {
     "todayTitle": "今日收支",
     "energyTrend": "熱量收支",
-    "balanceView": "收支",
-    "deficitView": "缺口趨勢",
     "loggedIntake": "已記攝取",
     "totalExpenditure": "估算總消耗",
     "estimatedSurplus": "估算熱量盈餘",
@@ -817,7 +815,6 @@
         "skipped": "當天已跳過"
       }
     },
-    "syncedData": "同步的健康數據",
     "activityTitle": "每日活動",
     "workoutsTitle": "運動記錄",
     "recoveryTitle": "心率與睡眠",
@@ -846,6 +843,9 @@
     "sportType": "運動類型",
     "allTypes": "全部類型",
     "otherSport": "其他類型（{sport}）",
+    "workoutDuration": "時長",
+    "workoutDistance": "距離",
+    "resetWorkoutFilters": "重設篩選",
     "workoutCount": "{count} 場運動",
     "durationTotal": "合計 {value}",
     "noMatchingWorkouts": "這個日期範圍和類型下沒有運動記錄。",
@@ -861,7 +861,6 @@
     "chooseDay": "選擇日期",
     "heartSampleCount": "{count} 個樣本",
     "sleep": "每日睡眠時長",
-    "sleepDetails": "睡眠詳情",
     "noStages": "這段睡眠沒有分期數據。",
     "averageSpo2": "平均血氧",
     "invalid": "數據異常",
@@ -875,7 +874,7 @@
     "minutes": "{value} 分鐘",
     "seconds": "{value} 秒",
     "hoursMinutes": "{hours} 小時 {minutes} 分鐘",
-    "minuteUnit": "分鐘",
+    "hourUnit": "小時",
     "sports": {
       "unknown": "未識別",
       "biking": "騎行",
@@ -1536,8 +1535,7 @@
     "tracks_research_title": "移動操作機器人的定位、導航與操作可靠性"
   },
   "Health": {
-    "moreMetrics": "更多身體指標",
-    "overview": "減重總覽",
+    "overview": "身體指標",
     "checking": "正在驗證登入狀態…",
     "ownerOnly": "登入 Owner 賬號後可檢視個人計劃、身體指標和歷史記錄。",
     "loadFailed": "暫時無法讀取健康資料，請重試。",

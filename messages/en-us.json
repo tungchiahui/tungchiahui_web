@@ -768,8 +768,6 @@
   "HealthActivity": {
     "todayTitle": "Today’s energy",
     "energyTrend": "Energy balance",
-    "balanceView": "Intake and expenditure",
-    "deficitView": "Deficit trend",
     "loggedIntake": "Logged intake",
     "totalExpenditure": "Estimated total expenditure",
     "estimatedSurplus": "Estimated calorie surplus",
@@ -817,7 +815,6 @@
         "skipped": "Skipped for this day"
       }
     },
-    "syncedData": "Synced health data",
     "activityTitle": "Daily activity",
     "workoutsTitle": "Workouts",
     "recoveryTitle": "Heart rate and sleep",
@@ -846,6 +843,9 @@
     "sportType": "Workout type",
     "allTypes": "All types",
     "otherSport": "Other type ({sport})",
+    "workoutDuration": "Duration",
+    "workoutDistance": "Distance",
+    "resetWorkoutFilters": "Reset filters",
     "workoutCount": "{count, plural, one {# workout} other {# workouts}}",
     "durationTotal": "Total {value}",
     "noMatchingWorkouts": "No workouts match this date range and type.",
@@ -861,7 +861,6 @@
     "chooseDay": "Select a date",
     "heartSampleCount": "{count, plural, one {# sample} other {# samples}}",
     "sleep": "Daily time asleep",
-    "sleepDetails": "Sleep details",
     "noStages": "Sleep stages are unavailable for this session.",
     "averageSpo2": "Average blood oxygen",
     "invalid": "Invalid data",
@@ -875,7 +874,7 @@
     "minutes": "{value} min",
     "seconds": "{value} s",
     "hoursMinutes": "{hours} h {minutes} min",
-    "minuteUnit": "min",
+    "hourUnit": "h",
     "sports": {
       "unknown": "Unrecognized",
       "biking": "Cycling",
@@ -1536,8 +1535,7 @@
     "tracks_research_title": "Localization, navigation, and manipulation reliability for mobile manipulators"
   },
   "Health": {
-    "moreMetrics": "More body metrics",
-    "overview": "Weight overview",
+    "overview": "Body metrics",
     "checking": "Checking your session…",
     "ownerOnly": "Sign in with the Owner account to view personal plans, measurements and history.",
     "loadFailed": "Health data is temporarily unavailable. Please retry.",

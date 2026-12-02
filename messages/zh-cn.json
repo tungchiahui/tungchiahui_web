@@ -768,8 +768,6 @@
   "HealthActivity": {
     "todayTitle": "今日收支",
     "energyTrend": "热量收支",
-    "balanceView": "收支",
-    "deficitView": "缺口趋势",
     "loggedIntake": "已记摄入",
     "totalExpenditure": "估算总消耗",
     "estimatedSurplus": "估算热量盈余",
@@ -817,7 +815,6 @@
         "skipped": "当天已跳过"
       }
     },
-    "syncedData": "同步的健康数据",
     "activityTitle": "每日活动",
     "workoutsTitle": "运动记录",
     "recoveryTitle": "心率与睡眠",
@@ -846,6 +843,9 @@
     "sportType": "运动类型",
     "allTypes": "全部类型",
     "otherSport": "其他类型（{sport}）",
+    "workoutDuration": "时长",
+    "workoutDistance": "距离",
+    "resetWorkoutFilters": "重置筛选",
     "workoutCount": "{count} 场运动",
     "durationTotal": "合计 {value}",
     "noMatchingWorkouts": "这个日期范围和类型下没有运动记录。",
@@ -861,7 +861,6 @@
     "chooseDay": "选择日期",
     "heartSampleCount": "{count} 个样本",
     "sleep": "每日睡眠时长",
-    "sleepDetails": "睡眠详情",
     "noStages": "这段睡眠没有分期数据。",
     "averageSpo2": "平均血氧",
     "invalid": "数据异常",
@@ -875,7 +874,7 @@
     "minutes": "{value} 分钟",
     "seconds": "{value} 秒",
     "hoursMinutes": "{hours} 小时 {minutes} 分钟",
-    "minuteUnit": "分钟",
+    "hourUnit": "小时",
     "sports": {
       "unknown": "未识别",
       "biking": "骑行",
@@ -1536,8 +1535,7 @@
     "tracks_research_title": "移动操作机器人的定位、导航与操作可靠性"
   },
   "Health": {
-    "moreMetrics": "更多身体指标",
-    "overview": "减重总览",
+    "overview": "身体指标",
     "checking": "正在验证登录状态…",
     "ownerOnly": "登录 Owner 账号后可查看个人计划、身体指标和历史记录。",
     "loadFailed": "暂时无法读取健康数据，请重试。",

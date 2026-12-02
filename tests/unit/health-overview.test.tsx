@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import messages from '../../messages/zh-cn.json'
@@ -49,6 +49,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
@@ -138,7 +139,14 @@ describe('current phase starting weight summary', () => {
   })
 })
 
-it('groups body fat and muscle figures from the measurement shown on each card', () => {
+it('shows body composition figures and their trend switches only inside the detail dialogs', () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   overview([
     {
       ...record('2026-11-16T08:00:00+08:00', 90),
@@ -157,8 +165,28 @@ it('groups body fat and muscle figures from the measurement shown on each card',
   const fat = screen.getByRole('heading', { name: '体脂率' }).closest('article')
   const muscle = screen.getByRole('heading', { name: '肌肉率' }).closest('article')
   if (!fat || !muscle) throw new Error('Composition cards missing')
-  expect(within(fat).getByText('脂肪量').nextElementSibling).toHaveTextContent('16 kg')
-  expect(within(fat).getByText('去脂体重').nextElementSibling).toHaveTextContent('64 kg')
-  expect(within(muscle).getByText('肌肉量').nextElementSibling).toHaveTextContent('60 kg')
-  expect(within(muscle).getByText('骨骼肌量').nextElementSibling).toHaveTextContent('— kg')
+  expect(screen.getAllByRole('article')).toHaveLength(10)
+  expect(fat).not.toHaveTextContent(/脂肪量|去脂体重/)
+  expect(muscle).not.toHaveTextContent(/肌肉量|骨骼肌量/)
+
+  fireEvent.click(within(fat).getByRole('button'))
+  const fatDetail = screen.getByRole('dialog', { name: '体脂率' })
+  const fatValues = within(fatDetail).getByTestId('composition-values')
+  expect(within(fatValues).getByText('脂肪量').nextElementSibling).toHaveTextContent('16 kg')
+  expect(within(fatValues).getByText('去脂体重').nextElementSibling).toHaveTextContent('64 kg')
+  fireEvent.click(within(fatDetail).getByRole('button', { name: '去脂体重 (kg)' }))
+  expect(within(fatDetail).getByTestId('metric-detail-trend')).toHaveTextContent('去脂体重')
+  const close = within(fatDetail).getAllByRole('button', { name: messages.Health.close })[0]
+  if (!close) throw new Error('Close button missing')
+  fireEvent.click(close)
+
+  fireEvent.click(within(muscle).getByRole('button'))
+  const muscleDetail = screen.getByRole('dialog', { name: '肌肉率' })
+  const muscleValues = within(muscleDetail).getByTestId('composition-values')
+  expect(within(muscleValues).getByText('肌肉量').nextElementSibling).toHaveTextContent('60 kg')
+  expect(within(muscleValues).getByText('骨骼肌量').nextElementSibling).toHaveTextContent('— kg')
+  const skeletal = within(muscleDetail).getByRole('button', { name: '骨骼肌量 (kg)' })
+  expect(skeletal).toBeEnabled()
+  fireEvent.click(skeletal)
+  expect(within(muscleDetail).getByTestId('metric-detail-trend')).toHaveTextContent('骨骼肌量')
 })

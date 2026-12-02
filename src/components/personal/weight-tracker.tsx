@@ -13,7 +13,13 @@ import {
   type OwnerHealthSnapshot,
 } from '@/health/contracts'
 import { displayMetricDefinitions, displayMetricValue } from '@/health/display-metrics'
-import { HealthActivity, TodayHealth, useHealthActivity } from './health-activity'
+import {
+  HealthActivity,
+  HealthRecovery,
+  TodayHealth,
+  useHealthActivity,
+  Workouts,
+} from './health-activity'
 import { HealthMetricAssessment } from './health-assessment'
 import { HealthExchangePanel } from './health-exchange'
 import { HealthNutritionPlan } from './health-nutrition-plan'
@@ -171,40 +177,45 @@ function HealthDashboard({
         </div>
       </div>
       <HealthOverview snapshot={snapshot}>
-        {activity ? (
-          <TodayHealth summary={activity} energy={energy} onRecord={recordMeal} />
-        ) : (
-          <section className={panelClass} aria-label={activityText('todayTitle')}>
-            <h2 className="font-semibold text-lg">{activityText('todayTitle')}</h2>
-            <p role="status" className="mt-2 text-muted-foreground text-sm">
-              {activityText(activityFailed ? 'loadFailed' : 'loading')}
-            </p>
-            {activityFailed && (
-              <Button className="mt-3" onClick={retry}>
-                {activityText('retry')}
-              </Button>
-            )}
-          </section>
-        )}
+        <HealthTrend
+          key={inspection ? `${inspection.from}:${inspection.to}` : 'default'}
+          records={records}
+          plan={snapshot.plan}
+          initialWindow={inspection}
+        />
       </HealthOverview>
-      {activity && (
+      {activity ? (
         <>
+          <TodayHealth summary={activity} energy={energy} onRecord={recordMeal} />
+          <HealthActivity summary={activity} energy={energy} onRecord={recordMeal} />
           <NutritionLog
             summary={activity}
             editor={mealEditor}
             onEdit={setMealEditor}
+            onRecord={recordMeal}
             onSaved={onMealsSaved}
           />
-          <HealthActivity summary={activity} energy={energy} onRecord={recordMeal} />
         </>
+      ) : (
+        <section className={panelClass} aria-label={activityText('todayTitle')}>
+          <h2 className="font-semibold text-lg">{activityText('todayTitle')}</h2>
+          <p role="status" className="mt-2 text-muted-foreground text-sm">
+            {activityText(activityFailed ? 'loadFailed' : 'loading')}
+          </p>
+          {activityFailed && (
+            <Button className="mt-3" onClick={retry}>
+              {activityText('retry')}
+            </Button>
+          )}
+        </section>
       )}
       {snapshot.nutritionPlan && <HealthNutritionPlan plan={snapshot.nutritionPlan} />}
-      <HealthTrend
-        key={inspection ? `${inspection.from}:${inspection.to}` : 'default'}
-        records={records}
-        plan={snapshot.plan}
-        initialWindow={inspection}
-      />
+      {activity && (
+        <>
+          <HealthRecovery summary={activity} />
+          <Workouts summary={activity} />
+        </>
+      )}
       {snapshot.plan.bodyTargets && (
         <HealthTargetTable targets={snapshot.plan.bodyTargets} records={records} />
       )}

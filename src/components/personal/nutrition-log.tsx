@@ -294,11 +294,13 @@ export function NutritionLog({
   summary,
   editor,
   onEdit,
+  onRecord,
   onSaved,
 }: {
   summary: HealthSummary
   editor: MealEditorTarget | null
   onEdit: (target: MealEditorTarget | null) => void
+  onRecord: (date: string) => void
   onSaved: (summary: HealthSummary) => void
 }) {
   const t = useTranslations('HealthActivity.Nutrition')
@@ -353,6 +355,16 @@ export function NutritionLog({
               : t('nothingLogged')}
           </p>
         </div>
+        <Button
+          className="h-11 gap-1.5 rounded-xl"
+          onClick={() => onRecord(date)}
+          disabled={status === 'saving'}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {t('jumpToLog')}
+        </Button>
+      </div>
+      <div className="mt-3">
         <MealDate
           today={summary.today}
           date={date}
