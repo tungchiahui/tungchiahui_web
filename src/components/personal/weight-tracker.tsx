@@ -5,6 +5,7 @@ import { LockKeyhole, Plus, Settings2, X } from 'lucide-react'
 import { NextIntlClientProvider, useLocale, useMessages, useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { dailyEnergy } from '@/health/activity-contracts'
 import {
   healthTimeZone,
   type Measurement,
@@ -12,7 +13,7 @@ import {
   type OwnerHealthSnapshot,
 } from '@/health/contracts'
 import { displayMetricDefinitions, displayMetricValue } from '@/health/display-metrics'
-import { HealthActivity } from './health-activity'
+import { HealthActivity, TodayHealth, useHealthActivity } from './health-activity'
 import { HealthMetricAssessment } from './health-assessment'
 import { HealthExchangePanel } from './health-exchange'
 import { HealthNutritionPlan } from './health-nutrition-plan'
@@ -22,13 +23,13 @@ import { HealthRecordForm } from './health-record-form'
 import { HealthReview } from './health-review'
 import { HealthTargetTable } from './health-targets'
 import { HealthTrend } from './health-trend'
+import { type MealEditorTarget, NutritionLog } from './nutrition-log'
 import { fieldClass, panelClass } from './tracker-toolbar'
 import { useHealthData } from './use-health-data'
 
 export function WeightTracker() {
   const t = useTranslations('Weight')
   const h = useTranslations('Health')
-  const activity = useTranslations('HealthActivity.Nutrition')
   const locale = useLocale()
   const messages = useMessages()
   const store = useHealthData()
@@ -37,14 +38,6 @@ export function WeightTracker() {
       <header className="py-3 sm:py-5">
         <h1 className="font-bold text-3xl tracking-tight sm:text-4xl">{t('title')}</h1>
         <p className="mt-3 text-muted-foreground text-sm leading-6">{t('intro')}</p>
-        {store.snapshot && (
-          <a
-            className="mt-3 inline-flex text-sm font-medium text-primary underline underline-offset-4"
-            href="#health-food-log"
-          >
-            {activity('jumpToLog')}
-          </a>
-        )}
       </header>
       {store.snapshot ? (
         <NextIntlClientProvider
@@ -89,7 +82,38 @@ function HealthDashboard({
   const [to, setTo] = useState('')
   const [visible, setVisible] = useState(10)
   const [inspection, setInspection] = useState<{ from: string; to: string } | null>(null)
+  const [mealEditor, setMealEditor] = useState<MealEditorTarget | null>(null)
+  const {
+    data: activity,
+    failed: activityFailed,
+    onSaved: onMealsSaved,
+    retry,
+  } = useHealthActivity()
+  const activityText = useTranslations('HealthActivity')
   const records = snapshot.measurements
+  const energy = new Map(
+    activity ? dailyEnergy(activity, records).map((row) => [row.date, row]) : [],
+  )
+  const recordMeal = (date: string) => {
+    const hour = Number(
+      new Intl.DateTimeFormat('en-GB', {
+        hour: 'numeric',
+        hourCycle: 'h23',
+        timeZone: healthTimeZone,
+      }).format(new Date()),
+    )
+    const meal =
+      date !== activity?.today
+        ? 'lunch'
+        : hour < 10
+          ? 'breakfast'
+          : hour < 15
+            ? 'lunch'
+            : hour < 21
+              ? 'dinner'
+              : 'snack'
+    setMealEditor({ date, meal })
+  }
   const latest = records.find((row) => !row.excluded)
   const format = (value: number | null | undefined) =>
     value === null || value === undefined
@@ -146,7 +170,34 @@ function HealthDashboard({
           </Button>
         </div>
       </div>
-      <HealthOverview snapshot={snapshot} />
+      <HealthOverview snapshot={snapshot}>
+        {activity ? (
+          <TodayHealth summary={activity} energy={energy} onRecord={recordMeal} />
+        ) : (
+          <section className={panelClass} aria-label={activityText('todayTitle')}>
+            <h2 className="font-semibold text-lg">{activityText('todayTitle')}</h2>
+            <p role="status" className="mt-2 text-muted-foreground text-sm">
+              {activityText(activityFailed ? 'loadFailed' : 'loading')}
+            </p>
+            {activityFailed && (
+              <Button className="mt-3" onClick={retry}>
+                {activityText('retry')}
+              </Button>
+            )}
+          </section>
+        )}
+      </HealthOverview>
+      {activity && (
+        <>
+          <NutritionLog
+            summary={activity}
+            editor={mealEditor}
+            onEdit={setMealEditor}
+            onSaved={onMealsSaved}
+          />
+          <HealthActivity summary={activity} energy={energy} onRecord={recordMeal} />
+        </>
+      )}
       {snapshot.nutritionPlan && <HealthNutritionPlan plan={snapshot.nutritionPlan} />}
       <HealthTrend
         key={inspection ? `${inspection.from}:${inspection.to}` : 'default'}
@@ -157,7 +208,6 @@ function HealthDashboard({
       {snapshot.plan.bodyTargets && (
         <HealthTargetTable targets={snapshot.plan.bodyTargets} records={records} />
       )}
-      <HealthActivity measurements={records} />
       <HealthReview records={records} inspect={inspect} />
       <HealthStagePlan plan={snapshot.plan} records={records} />
       <section id="health-history" className={`${panelClass} min-w-0 space-y-4`}>

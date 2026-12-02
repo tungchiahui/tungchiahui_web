@@ -766,7 +766,26 @@
     "invalid": "请检查标题、分配比例和字段长度。"
   },
   "HealthActivity": {
+    "todayTitle": "今日收支",
+    "energyTrend": "热量收支",
+    "balanceView": "收支",
+    "deficitView": "缺口趋势",
+    "loggedIntake": "已记摄入",
+    "totalExpenditure": "估算总消耗",
+    "estimatedSurplus": "估算热量盈余",
+    "mealsLogged": "已记 {count} 餐",
+    "restingAmount": "静息 {value}",
+    "partialMeals": "按已记餐估算",
+    "expenditureIncomplete": "消耗数据不完整",
+    "energyMethod": "查看热量计算方式",
     "Nutrition": {
+      "today": "今天",
+      "yesterday": "昨天",
+      "mealType": "餐次",
+      "useRecentLunch": "沿用上次（{value} kcal）",
+      "moreActions": "更多操作",
+      "recordSelectedDay": "补记这一天",
+      "close": "关闭记餐",
       "jumpToLog": "记一餐",
       "saveFor": "保存{meal}",
       "title": "饮食记录",
@@ -1517,6 +1536,7 @@
     "tracks_research_title": "移动操作机器人的定位、导航与操作可靠性"
   },
   "Health": {
+    "moreMetrics": "更多身体指标",
     "overview": "减重总览",
     "checking": "正在验证登录状态…",
     "ownerOnly": "登录 Owner 账号后可查看个人计划、身体指标和历史记录。",

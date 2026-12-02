@@ -355,6 +355,8 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
     await expect(nutrition.locator('details')).toHaveJSProperty('open', true)
     await expect(nutrition.getByRole('heading', { name: planCopy.nutrition_budget })).toBeVisible()
     const overview = page.getByRole('region', { name: copy.overview, exact: true })
+    await expect(overview.getByRole('article')).toHaveCount(3)
+    await overview.getByText(copy.moreMetrics, { exact: true }).click()
     await expect(overview.getByRole('article')).toHaveCount(10)
     await expect(chart.getByLabel(copy.range)).toHaveValue('180')
     await expect(chart.getByLabel(copy.smoothingWindow)).toHaveValue('7')
@@ -607,6 +609,7 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   expect(await chart.locator('svg').innerHTML()).not.toMatch(/NaN|Infinity/)
   emptySupplementaryMetrics = true
   await page.reload()
+  await overview.getByText('更多身体指标', { exact: true }).click()
   for (const name of ['身体评分', '代谢年龄']) {
     const card = overview.getByRole('article').filter({
       has: page.getByRole('heading', { name, exact: true }),

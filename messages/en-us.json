@@ -766,7 +766,26 @@
     "invalid": "Check the title, allocation total and field lengths."
   },
   "HealthActivity": {
+    "todayTitle": "Today’s energy",
+    "energyTrend": "Energy balance",
+    "balanceView": "Intake and expenditure",
+    "deficitView": "Deficit trend",
+    "loggedIntake": "Logged intake",
+    "totalExpenditure": "Estimated total expenditure",
+    "estimatedSurplus": "Estimated calorie surplus",
+    "mealsLogged": "{count, plural, one {# meal logged} other {# meals logged}}",
+    "restingAmount": "Resting {value}",
+    "partialMeals": "Estimated from logged meals",
+    "expenditureIncomplete": "Incomplete expenditure data",
+    "energyMethod": "How energy is calculated",
     "Nutrition": {
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "mealType": "Meal",
+      "useRecentLunch": "Use last entry ({value} kcal)",
+      "moreActions": "More actions",
+      "recordSelectedDay": "Log a meal for this day",
+      "close": "Close meal editor",
       "jumpToLog": "Log a meal",
       "saveFor": "Save {meal}",
       "title": "Food log",
@@ -1517,6 +1536,7 @@
     "tracks_research_title": "Localization, navigation, and manipulation reliability for mobile manipulators"
   },
   "Health": {
+    "moreMetrics": "More body metrics",
     "overview": "Weight overview",
     "checking": "Checking your session…",
     "ownerOnly": "Sign in with the Owner account to view personal plans, measurements and history.",
