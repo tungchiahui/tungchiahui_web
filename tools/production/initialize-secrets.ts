@@ -198,6 +198,11 @@ const productionEnvironmentSchema = z
     SITE_MIGRATOR_LOGIN_NAME: z.literal('site_migrator_login'),
     SITE_MIGRATOR_LOGIN_PASSWORD: z.string().min(16),
     SITE_REVALIDATION_SECRET: z.string().min(32),
+    TCR_PULL_USERNAME: z.string().max(300).optional(),
+    TCR_PULL_PASSWORD: z.string().max(10_000).optional(),
+    TUNGCHIAHUI_TCR_REGISTRY: z
+      .enum(['', 'hkccr.ccs.tencentyun.com', 'ccr.ccs.tencentyun.com'])
+      .optional(),
     TUNGCHIAHUI_BACKUP_REPLICATION_CONCURRENCY: z.coerce.number().int().min(1).max(32),
     TUNGCHIAHUI_CONTENT_POLLING_ENABLED: z.enum(['true', 'false']),
     TUNGCHIAHUI_HEALTH_SYNC_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -235,6 +240,12 @@ const productionEnvironmentSchema = z
   })
   .strict()
   .superRefine((value, context) => {
+    if (value.TUNGCHIAHUI_TCR_REGISTRY && (!value.TCR_PULL_USERNAME || !value.TCR_PULL_PASSWORD))
+      context.addIssue({
+        code: 'custom',
+        message: 'TCR pull credentials are required when the TCR registry is configured',
+        path: ['TUNGCHIAHUI_TCR_REGISTRY'],
+      })
     if (
       (value.HEALTH_SYNC_DATABASE_URL === undefined) !==
       (value.HEALTH_SYNC_IMAGE === undefined)
