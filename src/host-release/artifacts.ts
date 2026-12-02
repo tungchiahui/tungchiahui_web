@@ -35,7 +35,10 @@ export async function pullHostImage(
   repository: string,
   digest: string,
   environment: Readonly<Record<string, string>>,
+  deadline?: number,
 ) {
+  const remaining = deadline === undefined ? 600_000 : deadline - Date.now()
+  if (remaining <= 0) throw new Error('Mirror pull deadline exceeded')
   const reference = `${repository}@${digest}`
   const authentication = Buffer.from(
     JSON.stringify({
@@ -52,7 +55,10 @@ export async function pullHostImage(
     { 'x-registry-auth': authentication },
     // Registry authentication/manifest resolution can be quiet before pull progress starts.
     // Keep ordinary Docker/health calls at 30 seconds; bound each artifact pull separately.
-    { inactivityTimeoutMilliseconds: 120_000, deadlineMilliseconds: 600_000 },
+    {
+      inactivityTimeoutMilliseconds: deadline === undefined ? 120_000 : 45_000,
+      deadlineMilliseconds: remaining,
+    },
   )
   if (result.status !== 200) throw new Error('Registry rejected an immutable release image')
   const events =
@@ -84,17 +90,18 @@ export function inspectReleaseImage(reference: string, sha: string) {
   return image
 }
 
-async function ensureHostReleaseImage(
+export async function ensureHostReleaseImage(
   repository: string,
   digest: string,
   sha: string,
   environment: Readonly<Record<string, string>>,
+  deadline?: number,
 ) {
   const reference = `${repository}@${digest}`
   try {
     return inspectReleaseImage(reference, sha)
   } catch {
-    await pullHostImage(repository, digest, environment)
+    await pullHostImage(repository, digest, environment, deadline)
     return inspectReleaseImage(reference, sha)
   }
 }
@@ -104,8 +111,9 @@ export async function resolveHostRelease(
   sha: string,
   webDigest: string,
   environment: Readonly<Record<string, string>>,
+  deadline?: number,
 ) {
-  const image = await ensureHostReleaseImage(repository, webDigest, sha, environment)
+  const image = await ensureHostReleaseImage(repository, webDigest, sha, environment, deadline)
   const release = hostReleaseSchema.parse({
     sha,
     webDigest,
@@ -126,7 +134,13 @@ export async function resolveHostRelease(
     ['service', release.serviceDigest, release.serviceSha ?? release.sha],
     ['recovery', release.recoveryDigest, release.recoverySha ?? release.sha],
   ] as const) {
-    await ensureHostReleaseImage(`${repository}-${suffix}`, digest, componentSha, environment)
+    await ensureHostReleaseImage(
+      `${repository}-${suffix}`,
+      digest,
+      componentSha,
+      environment,
+      deadline,
+    )
   }
   return release
 }
@@ -162,7 +176,18 @@ export function extractHostGeneration(
   settings: HostSettings,
   repository: string,
   release: HostRelease,
+  includePgBouncerManifest = false,
 ) {
+  const artifacts = includePgBouncerManifest
+    ? [
+        ...hostArtifacts,
+        [
+          '/app/host/ops/production/pgbouncer-image.json',
+          'ops/production/pgbouncer-image.json',
+          false,
+        ] as const,
+      ]
+    : hostArtifacts
   const directory = hostGenerationDirectory(settings, release.sha)
   mkdirSync(join(directory, 'ops/production'), { recursive: true, mode: 0o700 })
   const markerPath = join(directory, 'complete.json')
@@ -173,7 +198,7 @@ export function extractHostGeneration(
       const marker = markerSchema.parse(JSON.parse(readFileSync(markerPath, 'utf8')) as unknown)
       if (
         sameHostRelease(marker.release, release) &&
-        hostArtifacts.every(([, destination, executable]) => {
+        artifacts.every(([, destination, executable]) => {
           const path = join(directory, destination)
           if (!existsSync(path)) return false
           const metadata = lstatSync(path)
@@ -203,7 +228,7 @@ export function extractHostGeneration(
   ])
   try {
     const files: Record<string, string> = {}
-    for (const [source, destination, executable] of hostArtifacts) {
+    for (const [source, destination, executable] of artifacts) {
       const staged = join(temporary, 'file')
       runHostCommand('docker', ['cp', `${container}:${source}`, staged])
       if (!lstatSync(staged).isFile() || lstatSync(staged).isSymbolicLink())

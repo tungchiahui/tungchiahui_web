@@ -9,6 +9,11 @@ import {
 import { parseDeploymentConfiguration } from '../../src/deployment/configuration'
 import { DockerDeploymentPlatform } from '../../src/deployment/docker-platform'
 import { executeDeploymentOperation } from '../../src/deployment/engine'
+import {
+  mirroredPgBouncerReference,
+  pgbouncerReleaseImageSchema,
+} from '../../src/host-release/pgbouncer-image'
+import { tcrRepository } from '../../src/host-release/tcr'
 import { safeErrorAttributes } from '../../src/observability/telemetry'
 
 async function main() {
@@ -30,14 +35,34 @@ async function main() {
   )
     throw new Error('Release worker has no active fenced operation')
   const configuration = parseDeploymentConfiguration(process.env)
+  const mirror = process.env.DEPLOYMENT_RELEASE_MIRROR_REPOSITORY
+  if (mirror && mirror !== tcrRepository(mirror.split('/')[0]))
+    throw new Error('Release mirror must use the approved TCR repository')
   const platform = new DockerDeploymentPlatform(
-    configuration,
+    mirror
+      ? parseDeploymentConfiguration({
+          ...process.env,
+          DEPLOYMENT_IMAGE_REPOSITORY: mirror,
+          DEPLOYMENT_REGISTRY_TOKEN: undefined,
+          DEPLOYMENT_REGISTRY_USERNAME: undefined,
+        })
+      : configuration,
     z.string().startsWith('/run/deploy-capability/').parse(process.env.DOCKER_SOCKET_PATH),
   )
   try {
-    await platform.preparePgBouncerImage(
+    const pgbouncer = pgbouncerReleaseImageSchema.parse(
       JSON.parse(readFileSync('/app/host/ops/production/pgbouncer-image.json', 'utf8')) as unknown,
     )
+    await platform.preparePgBouncerImage({
+      ...pgbouncer,
+      image: mirror
+        ? mirroredPgBouncerReference(
+            pgbouncer.image,
+            z.string().parse(configuration.DEPLOYMENT_IMAGE_REPOSITORY),
+            mirror,
+          )
+        : pgbouncer.image,
+    })
     const runtime = readDeploymentState(path)
     const executing =
       mode === 'compensate'

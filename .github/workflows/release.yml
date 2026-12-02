@@ -600,6 +600,7 @@ jobs:
           RELEASE_SHA: ${{ needs.resolve-release.outputs.git_sha }}
           WEB_DIGEST: ${{ needs.build-web.outputs.image_digest }}
           POSTGRES_DIGEST: ${{ needs.build-postgres.outputs.image_digest }}
+          POSTGRES_SOURCE_SHA: ${{ needs.build-postgres.outputs.source_sha }}
           PGBOUNCER_DIGEST: ${{ needs.build-pgbouncer.outputs.image_digest }}
           PGBOUNCER_SOURCE_SHA: ${{ needs.build-pgbouncer.outputs.source_sha }}
           SERVICE_SOURCE_SHA: ${{ needs.build-service.outputs.source_sha }}
@@ -610,6 +611,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$POSTGRES_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$PGBOUNCER_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$SERVICE_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$RECOVERY_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
@@ -627,11 +629,21 @@ jobs:
               --arg service "$SERVICE_DIGEST" \
               --arg recovery "$RECOVERY_DIGEST" \
               --arg postgres "$POSTGRES_DIGEST" \
+              --arg postgresSourceSha "$POSTGRES_SOURCE_SHA" \
               --arg pgbouncer "$PGBOUNCER_DIGEST" \
               --arg pgbouncerSourceSha "$PGBOUNCER_SOURCE_SHA" \
-              '{gitSha: $gitSha, serviceSourceSha: $serviceSourceSha, recoverySourceSha: $recoverySourceSha, pgbouncerSourceSha: $pgbouncerSourceSha, images: {web: $web, service: $service, recovery: $recovery, postgres: $postgres, pgbouncer: $pgbouncer}}'
+              '{gitSha: $gitSha, serviceSourceSha: $serviceSourceSha, recoverySourceSha: $recoverySourceSha, postgresSourceSha: $postgresSourceSha, pgbouncerSourceSha: $pgbouncerSourceSha, images: {web: $web, service: $service, recovery: $recovery, postgres: $postgres, pgbouncer: $pgbouncer}}' | tee release-images.json
             echo '```'
           } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Record the verified image set for registry synchronization
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-images-${{ github.run_attempt }}
+          path: release-images.json
+          if-no-files-found: error
+          retention-days: 30
 
   publish:
     name: publish-verified-release

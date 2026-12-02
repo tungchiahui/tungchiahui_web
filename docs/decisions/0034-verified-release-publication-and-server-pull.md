@@ -1,6 +1,7 @@
 # ADR 0034 — 验证后发布与服务器主动拉取
 
 - Status Accepted
+- 镜像分发由 ADR 0036 补充。
 - Date 2026-11-13
 - Authorization Owner 审阅 Actions 简化方案后明确要求“执行”。
 - Partially supersedes ADR 0027 的 main CI OIDC 投递与等待部署，以及 ADR 0032 的成功 Run 基线查询。

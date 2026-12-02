@@ -362,6 +362,26 @@ export function analyzeWorkflowPolicies(root: string): readonly WorkflowPolicyIs
     'DATABASE_URL',
   ])
 
+  const mirror = workflow(root, 'sync-tcr.yml')
+  verifyPinnedActions(issues, 'sync-tcr.yml', mirror.source)
+  requireFragments(issues, 'sync-tcr.yml', mirror.source, [
+    'workflows: [Main Release]',
+    'types: [completed]',
+    'branches: [main]',
+    'github.event.workflow_run.head_repository.full_name == github.repository',
+    'github.event.workflow_run.conclusion',
+    'packages: read',
+    workflowShaReference,
+    'persist-credentials: false',
+    'tools/ci/sync-tcr-image.ts',
+  ])
+  rejectFragments(issues, 'sync-tcr.yml', mirror.source, [
+    'pull_request_target:',
+    'deployments: write',
+    'packages: write',
+    'id-token: write',
+  ])
+
   if (JSON.stringify(Object.keys(content.parsed.on)) !== JSON.stringify(['workflow_call'])) {
     issues.push({
       file: 'content-sync.yml',

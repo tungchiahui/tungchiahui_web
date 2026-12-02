@@ -1,0 +1,11 @@
+# ADR 0036 — 腾讯云发布镜像副本
+
+- Status Accepted
+- Date 2026-12-02
+- 补充 ADR 0034 的镜像分发决策
+
+Main Release 从 GHCR 发布经过验证的不可变镜像与 GitHub Deployment。独立 TCR 工作流在其成功后复制 Web、Service、Recovery、PostgreSQL 与 PgBouncer，保持每个组件的 Source SHA、完整 OCI 清单与 Digest。TCR 同步的结果独立于 Main Release 和生产回执。
+
+启用 TCR 后，服务器为新自动发布预留三分钟同步窗口，再优先准备 Web、Service、Recovery 和 PgBouncer 的完整镜像集合。以同一发布的固定 Digest 和 OCI Revision 校验每个镜像。TCR 获取失败时使用相同发布的 GHCR 镜像。数据库镜像变更由原 PostgreSQL 维护操作授权。
+
+GHCR 与 TCR 分别使用独立凭据。仓库地址由服务器管理员在现有部署环境中选择。运维配置见 [服务器发布](../operations/server-release.md#腾讯云镜像副本)。

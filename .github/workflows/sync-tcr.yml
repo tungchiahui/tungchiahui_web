@@ -1,0 +1,157 @@
+name: Sync verified release to Tencent Cloud
+
+on:
+  workflow_run:
+    workflows: [Main Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_run_id:
+        description: Main Release run ID containing a verified image set
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  prepare:
+    if: >-
+      vars.TCR_SYNC_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' ||
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      matrix: ${{ steps.manifest.outputs.matrix }}
+      present: ${{ steps.release.outputs.present }}
+    steps:
+      - name: Identify the trusted Main Release artifact
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN_ID: ${{ github.event.workflow_run.id || inputs.release_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_RUN_ID" =~ ^[0-9]+$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID")"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/release.yml" and .head_branch == "main" and
+            .head_repository.full_name == $repo and .status == "completed" and .conclusion == "success"
+          ' <<<"$run" >/dev/null
+          name="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN_ID/artifacts?per_page=100" |
+            jq -rs '
+              [.[].artifacts[] | select((.expired | not) and (.name | test("^release-images-[0-9]+$")))]
+              | sort_by(.name | split("-")[-1] | tonumber) | last | .name // empty
+            ')"
+          if [[ -z "$name" && "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            echo "No usable image set produced by this run."
+            exit 0
+          fi
+          [[ "$name" =~ ^release-images-[0-9]+$ ]]
+          {
+            echo "run_id=$RELEASE_RUN_ID"
+            echo "artifact=$name"
+            echo "present=true"
+          } >>"$GITHUB_OUTPUT"
+      - name: Check out trusted synchronization client
+        if: steps.release.outputs.present == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Read released image digests
+        if: steps.release.outputs.present == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ steps.release.outputs.artifact }}
+          run-id: ${{ steps.release.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/verified-release
+      - name: Validate the image matrix
+        if: steps.release.outputs.present == 'true'
+        id: manifest
+        run: |
+          set -euo pipefail
+          matrix="$(jq -ce '
+            [{kind:"web",sha:.gitSha,digest:.images.web},
+             {kind:"service",sha:.serviceSourceSha,digest:.images.service},
+             {kind:"recovery",sha:.recoverySourceSha,digest:.images.recovery},
+             {kind:"postgres",sha:.postgresSourceSha,digest:.images.postgres},
+             {kind:"pgbouncer",sha:.pgbouncerSourceSha,digest:.images.pgbouncer}]
+            | select(all(.[]; (.sha | test("^[a-f0-9]{40}$")) and (.digest | test("^sha256:[a-f0-9]{64}$"))))
+          ' "$RUNNER_TEMP/verified-release/release-images.json")"
+          echo "matrix=$matrix" >>"$GITHUB_OUTPUT"
+
+  copy:
+    needs: prepare
+    if: needs.prepare.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    concurrency:
+      group: tcr-${{ vars.TCR_REGISTRY || 'hkccr.ccs.tencentyun.com' }}-${{ matrix.kind }}-${{ matrix.sha }}
+      cancel-in-progress: false
+    env:
+      TCR_REGISTRY: ${{ vars.TCR_REGISTRY || 'hkccr.ccs.tencentyun.com' }}
+    steps:
+      - name: Check out trusted synchronization client
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+      - name: Validate Tencent Cloud registry before login
+        run: |
+          case "$TCR_REGISTRY" in
+            hkccr.ccs.tencentyun.com|ccr.ccs.tencentyun.com) ;;
+            *) echo "Unsupported TCR registry"; exit 1 ;;
+          esac
+      - name: Install verified OCI copy tools
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends skopeo
+          mkdir -p "$RUNNER_TEMP/registry-tools"
+          curl --fail --location --silent --show-error --retry 2 --max-time 60 \
+            https://github.com/regclient/regclient/releases/download/v0.11.7/regctl-linux-amd64 \
+            --output "$RUNNER_TEMP/registry-tools/regctl"
+          printf '%s  %s\n' 3737fbbdd791e04e7a831640b681f3397a376498e80e2ad9b1b2d27296f239bc \
+            "$RUNNER_TEMP/registry-tools/regctl" | sha256sum --check
+          chmod 755 "$RUNNER_TEMP/registry-tools/regctl"
+          echo "$RUNNER_TEMP/registry-tools" >>"$GITHUB_PATH"
+      - name: Authenticate to GHCR for reading
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1 # v3.5.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Authenticate to TCR for writing
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1 # v3.5.0
+        with:
+          registry: ${{ env.TCR_REGISTRY }}
+          username: ${{ secrets.TCR_USERNAME }}
+          password: ${{ secrets.TCR_PASSWORD }}
+      - name: Copy and verify the immutable OCI image
+        timeout-minutes: 60
+        env:
+          COMPONENT: ${{ matrix.kind }}
+          COMPONENT_SHA: ${{ matrix.sha }}
+          COMPONENT_DIGEST: ${{ matrix.digest }}
+        run: node tools/ci/sync-tcr-image.ts "$COMPONENT" "$COMPONENT_SHA" "$COMPONENT_DIGEST"

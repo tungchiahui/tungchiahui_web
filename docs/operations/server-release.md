@@ -377,3 +377,38 @@ Main Release 绿色代表质量与制品发布成功。部署结果在 GitHub Pr
 独立状态 Workflow 每十五分钟和发布后复核，暂时无法联网时保持 pending，实际失败标 failure。
 可手动运行该 Workflow 重新核对，或用原签名入口查询详细状态。公开回执仅含版本身份。
 服务器对固定 main Run、精确 Digest/Revision 与幂等 Operation 的校验见 ADR 0034。
+
+## 腾讯云镜像副本
+
+在腾讯云容器镜像服务中选择中国香港，创建 `tungchiahui` 命名空间及下列镜像仓库。
+
+- `tungchiahui_web`
+- `tungchiahui_web-service`
+- `tungchiahui_web-recovery`
+- `tungchiahui_web-postgres`
+- `tungchiahui_web-pgbouncer`
+
+在 GitHub 仓库 **Settings → Secrets and variables → Actions** 中设置两个 Repository secrets
+`TCR_USERNAME`、`TCR_PASSWORD`，使用能推送到上述仓库的身份。在 **Variables** 新建
+`TCR_SYNC_ENABLED=true`。默认域名为 `hkccr.ccs.tencentyun.com`。使用广州时将 Repository
+variable `TCR_REGISTRY` 设为 `ccr.ccs.tencentyun.com`，并在该地域配置对应仓库及凭据。
+
+启用后下一次有镜像产物的成功 Main Release 会触发 **Sync verified release to Tencent Cloud**。
+也可以在主分支手动运行该工作流，`release_run_id` 填拥有镜像清单制品的 Main Release 的 run ID。
+同步工作流按组件和 Digest 复制，重跑可复用已同步镜像。历史版本可由管理员按 GHCR
+发布记录和已验证的组件 Digest 单独补传，现有旧镜像继续可从 GHCR 回滚。
+
+确认生产主机能以独立拉取身份访问 TCR 后，在服务器原有的 `/etc/tungchiahui/.env` 中设置
+
+```dotenv
+TUNGCHIAHUI_TCR_REGISTRY=hkccr.ccs.tencentyun.com
+TCR_PULL_USERNAME=
+TCR_PULL_PASSWORD=
+```
+
+将用户名和密码填入服务器自己的文件。常驻 Host Coordinator 每轮重新读取 `.env`。
+启用 TCR 的新自动发布会等待约三分钟，再尝试从 TCR 准备完整运行镜像集合。
+获取窗口最长五分钟，TCR 缺少镜像、获取失败或不支持镜像选择的旧版本会使用 GHCR。
+用 Host Coordinator 日志中的 `host_release_registry_selected` 或 `host_release_registry_fallback`
+确认实际选择，再核对原有生产回执。暂停 TCR 可以在服务器清空 `TUNGCHIAHUI_TCR_REGISTRY`，
+并在 GitHub 将 `TCR_SYNC_ENABLED` 设为 `false`。
