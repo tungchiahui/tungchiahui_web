@@ -684,6 +684,22 @@ test('nutrition and body targets only display to the Owner', async ({ page }) =>
       },
     }),
   )
+  await page.route('**/api/ops/health/activity', (route) => {
+    if (role !== 'owner') return route.fulfill({ status: 401 })
+    return route.fulfill({
+      json: {
+        today: date,
+        energy: [],
+        steps: [],
+        workouts: [],
+        heartRate: [],
+        sleep: [],
+        sync: [],
+        meals: [],
+        presets: [],
+      },
+    })
+  })
   await page.clock.setFixedTime(new Date('2026-12-18T00:00:00.000Z'))
   await page.goto('/weight-loss')
   const nutrition = page.getByRole('region', { name: '饮食与热量计划' })
@@ -717,10 +733,13 @@ test('nutrition and body targets only display to the Owner', async ({ page }) =>
   await expect(nutrition.getByText('1,425', { exact: false }).first()).toBeVisible()
   await expect(nutrition).toContainText('2,855')
   await expect(nutrition).toContainText('1,430')
-  await expect(nutrition.locator('xpath=following-sibling::*[1]')).toHaveAttribute(
+  await expect(nutrition.locator('xpath=preceding-sibling::*[1]')).toHaveAttribute(
     'id',
-    'health-trend',
+    'health-food-log',
   )
+  await expect(
+    overview.getByRole('article').first().locator('xpath=../following-sibling::*[1]'),
+  ).toHaveAttribute('id', 'health-trend')
   await expect(chart.getByTestId('chart-plan-line')).toBeVisible()
   await expect(chart.locator('circle[class*="text-emerald"]')).toHaveCount(0)
   await chart.getByRole('combobox', { name: '指标' }).selectOption('bodyFat')
