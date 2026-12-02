@@ -5,6 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { Client } from 'pg'
 import { z } from 'zod'
+import { PublicContentRepository } from '../../src/content/read-repository'
 import { ownerDigest } from '../../src/control-plane/owner-password'
 import { OwnerSessionRepository } from '../../src/control-plane/owner-sessions'
 import { createDatabaseClient } from '../../src/database/client'
@@ -14,6 +15,7 @@ import { documents } from '../../src/database/schema'
 import { seedDevelopmentDatabase } from '../../src/database/seed'
 import { techFootprintPayloadSchema } from '../../src/personal/contracts'
 import { legacyRecordIdMap } from '../../src/personal/legacy-migration'
+import { SearchIndexRepository } from '../../src/search/repository'
 import { assertDockerPrerequisites, ComposeProject } from '../dev/compose'
 import { verifyUnifiedHealth } from '../health/verify-health'
 import { verifyLegacyHealth } from '../health/verify-legacy'
@@ -355,6 +357,47 @@ async function assertSearchMigration(connectionString: string) {
   }
 }
 
+async function assertArticleVisibility(connectionString: string) {
+  const client = new Client({ connectionString })
+  const publicContent = new PublicContentRepository(connectionString)
+  const privateContent = new PublicContentRepository(connectionString, 'private')
+  const search = new SearchIndexRepository(connectionString)
+  const path = '/blog/phase-3-seed'
+  await client.connect()
+  try {
+    const initial = await publicContent.findByRoute(path, 'zh-cn')
+    if (!initial) throw new Error('Public article fixture is unavailable')
+    const revision = await publicContent.visibilityRevision()
+    if ((await search.refreshDocuments([initial.id])) === 0)
+      throw new Error('Public search fixture was not indexed')
+    await client.query('SET ROLE site_content_worker')
+    await client.query(
+      `UPDATE app.documents SET raw_frontmatter = raw_frontmatter || '{"visibility":"private"}'
+       WHERE id = $1`,
+      [initial.id],
+    )
+    await client.query('RESET ROLE')
+    if (
+      (await publicContent.findByRoute(path, 'zh-cn')) ||
+      (await publicContent.list('blog', 'zh-cn')).some((document) => document.id === initial.id) ||
+      (await privateContent.findByRoute('/blog/phase-18-compatible', 'zh-cn'))?.id !== initial.id ||
+      (await privateContent.findByRoute(path, 'en-us'))?.id !== initial.id ||
+      (await publicContent.visibilityRevision()) === revision
+    )
+      throw new Error('Private article failed repository or revision isolation')
+    await client.query('SET ROLE site_app')
+    for (const table of ['document_translations', 'search_documents']) {
+      const result = await client.query(`SELECT 1 FROM app.${table} WHERE document_id = $1`, [
+        initial.id,
+      ])
+      if (result.rowCount) throw new Error('Public role can read a private article projection')
+    }
+    await client.query('RESET ROLE')
+  } finally {
+    await Promise.all([client.end(), publicContent.close(), privateContent.close(), search.close()])
+  }
+}
+
 async function assertPgBouncerDrizzleCompatibility(connectionString: string) {
   await seedDevelopmentDatabase(connectionString)
   const client = createDatabaseClient({
@@ -441,6 +484,7 @@ async function run() {
     await assertPgBouncerDrizzleCompatibility(databaseUrl(pgbouncerPort))
     await assertDatabaseConstraints(cleanUrl)
     await assertSearchMigration(cleanUrl)
+    await assertArticleVisibility(cleanUrl)
     await assertRoleBoundary(cleanUrl)
     await assertOwnerSessionLifecycle(cleanUrl)
     await verifyUnifiedHealth(cleanUrl)

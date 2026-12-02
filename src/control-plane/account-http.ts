@@ -1,15 +1,19 @@
 import { z } from 'zod'
+import type { PublicContentRepository } from '../content/read-repository'
+import { localeSchema } from '../domain/persistence'
 import type { LegacyHealthRepository } from '../health/legacy'
 import { startPayloadSchema } from '../start/contracts'
 import { defaultStartPayload } from '../start/defaults'
-import { accountSessionSeconds } from './account-session-policy'
+import {
+  accountSessionSeconds,
+  accountSessionCookieName as cookieName,
+} from './account-session-policy'
 import type { ApplicationJobRepository } from './application-jobs'
 import type { ControlApiConfiguration } from './configuration'
 import { ownerDatasetUpdateSchema } from './contracts'
 import { verifyAccountPassword } from './owner-password'
 import { FixedWindowRateLimiter } from './rate-limit'
 
-const cookieName = 'site_session'
 function tokenFrom(headers: Headers) {
   const value =
     (headers.get('cookie') ?? '')
@@ -61,21 +65,61 @@ export function createAccountHttpHandler(
   } | null,
   datasets: Pick<ApplicationJobRepository, 'updateOwnerDataset'> | null,
   health: Pick<LegacyHealthRepository, 'read'> | null = null,
+  privateArticles: Pick<PublicContentRepository, 'findByRoute' | 'list'> | null = null,
 ) {
   const loginLimiter = new FixedWindowRateLimiter(5)
   let deriving = false
-  return async (path: string, method: string, headers: Headers, body: Uint8Array) => {
+  return async (
+    path: string,
+    method: string,
+    headers: Headers,
+    body: Uint8Array,
+    search = new URLSearchParams(),
+  ) => {
     const isAuth = path === '/api/ops/auth/session'
     const isHealth = path === '/api/ops/health/legacy'
+    const isPrivateArticles = path === '/api/ops/site/private-articles'
     const isStart = path === '/api/ops/start/data'
     const datasetKey = /^\/api\/ops\/site\/datasets\/(tech_footprint|weight_loss)$/.exec(path)?.[1]
-    if (!isAuth && !isStart && !datasetKey && !isHealth)
+    if (!isAuth && !isStart && !datasetKey && !isHealth && !isPrivateArticles)
       return { status: 404, body: { error: 'not_found' } }
     if (method !== 'GET' && !originAllowed(headers, configuration.mode))
       return { status: 403, body: { error: 'origin_denied' } }
     if (!sessions) return { status: 503, body: { error: 'account_store_unavailable' } }
     const token = tokenFrom(headers)
     const account = token ? await sessions.current(token) : undefined
+    if (isPrivateArticles) {
+      if (method !== 'GET') return { status: 405, body: { error: 'method_not_allowed' } }
+      if (!account) return { status: 404, body: { error: 'not_found' } }
+      if (!privateArticles) return { status: 503, body: { error: 'content_store_unavailable' } }
+      const query = z
+        .union([
+          z
+            .object({
+              locale: localeSchema,
+              path: z
+                .string()
+                .max(1024)
+                .regex(/^\/(blog|wiki)\/[^?#\s]+$/u),
+            })
+            .strict(),
+          z.object({ locale: localeSchema, type: z.enum(['blog', 'wiki']) }).strict(),
+        ])
+        .safeParse(Object.fromEntries(search))
+      if (!query.success) return { status: 400, body: { error: 'invalid_article_query' } }
+      const request = query.data
+      const headers = { 'cache-control': 'private, no-store' }
+      if ('type' in request)
+        return {
+          status: 200,
+          body: { documents: await privateArticles.list(request.type, request.locale) },
+          headers,
+        }
+      const document = await privateArticles.findByRoute(request.path, request.locale)
+      return document
+        ? { status: 200, body: { document }, headers }
+        : { status: 404, body: { error: 'not_found' }, headers }
+    }
     if (isAuth) {
       if (method === 'GET')
         return {

@@ -91,6 +91,14 @@ Pipeline 必须区分：
 
 继续接受当前 Minimal Frontmatter Convention。
 
+Blog 与 Wiki 可以在 YAML Frontmatter 设置 `visibility: public` 或 `visibility: private`。
+缺省为公开。私密文章的站内正文和目录需要已登录的现有账号，公开搜索与 Sitemap 只显示公开内容。
+该字段控制网站访问，GitHub 中的源码、翻译记忆和 CDN 附件按各自的公开策略提供。
+公开数据库角色通过行级权限过滤文章、翻译和搜索结果。可见性变更在同一事务更新公开缓存版本。
+首次批量标记前，先确认当前与可回滚 Web 槽位都读取该缓存版本，以免旧槽位的跨请求缓存
+在切回时提供之前的公开响应。生产边缘缓存应遵守动态页面的 private/no-store 策略。
+
+
 不要强迫作者填写可以由 Ingestion Pipeline 可靠推导的 Metadata。
 
 ## 翻译检测
@@ -149,7 +157,7 @@ Phase 9 的执行路径只选择 Current `document_translation_segments`：`pend
 Phase 5 将上述 Pipeline 实现为以下边界：
 
 - `GitHubContentSource` 只有 `fetchSnapshot(commit)` 能力，只对 GitHub Tree/Blob API 发出 `GET`；Tree 被截断、Blob SHA 不一致或 Commit/Input 不合法时拒绝继续，避免把不完整 Snapshot 当作删除。
-- Markdown 使用 unified + remark-parse + remark-frontmatter + remark-rehype 建立并校验 AST；YAML Frontmatter 使用安全 Schema 解析并由 Zod 严格接受当前 `title`、`date`、`path`、`description` 四种 Minimal Shape。
+- Markdown 使用 unified + remark-parse + remark-frontmatter + remark-rehype 建立并校验 AST；YAML Frontmatter 使用安全 Schema 解析并由 Zod 校验各内容类型允许的字段，包括 Blog/Wiki 的可选 `visibility`。
 - Blog 显式 `path` 原样优先；Wiki 与 Blog Fallback 使用 Phase 0 固定的 `pinyin-pro` Contract。完整候选 Route 和 7 条批准 Alias 在任何写入前检查冲突。
 - Snapshot Apply 在单个 PostgreSQL Transaction 中完成。Source Path 优先保持 Identity；相同 Public Route 或唯一 Source Hash 可证明的 Rename/Move 复用 Document ID；歧义 Hash 不静默合并。
 - 删除使用可审计 Soft-delete；同 Path/Route 的恢复复用原 Identity。相同 Commit/Content 重放不更新 Document、Translation 或 Hook Side Effect。

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AccountButton } from '@/components/account-button'
 import { accountSessionResponseSchema } from '@/control-plane/account-contracts'
 
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }))
+
 const labels = {
   login: 'Sign in',
   logout: 'Sign out',

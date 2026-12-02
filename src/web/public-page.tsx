@@ -44,7 +44,9 @@ import {
 } from '@/server/cached-content'
 import { readCachedArticleMarkdown } from '@/server/cached-markdown'
 import { environment } from '@/server/environment'
+import { listPrivateArticles, readPrivateArticle } from '@/server/private-articles'
 import type { PublicDocument, PublicDocumentSummary } from '@/server/public-content'
+import { renderArticleMarkdown } from '@/web/article-markdown'
 import { ContactPage } from './contact-page'
 import {
   documentDate,
@@ -386,7 +388,11 @@ async function ContentList({
   queryInput: string | undefined
 }>) {
   const t = await getTranslations({ locale: context.locale, namespace: 'Web' })
-  const allDocuments = await listCachedDocuments(contentType, context.locale)
+  const [publicDocuments, privateDocuments] = await Promise.all([
+    listCachedDocuments(contentType, context.locale),
+    listPrivateArticles(contentType, context.locale),
+  ])
+  const allDocuments = [...publicDocuments, ...privateDocuments]
   const parsedQuery = z.string().trim().max(200).safeParse(queryInput)
   const query = parsedQuery.success && parsedQuery.data ? parsedQuery.data : undefined
   const searchResults = query
@@ -651,12 +657,19 @@ async function ArticlePage({
   path,
 }: Readonly<{ context: PublicRouteContext; path: string }>) {
   const t = await getTranslations({ locale: context.locale, namespace: 'Web' })
-  const document = await readCachedDocument(path, context.locale)
+  const publicDocument = await readCachedDocument(path, context.locale)
+  const document = publicDocument ?? (await readPrivateArticle(path, context.locale))
   if (!document) notFound()
-  const [all, rendered] = await Promise.all([
+  const [publicDocuments, privateDocuments, rendered] = await Promise.all([
     listCachedDocuments(document.contentType, context.locale),
-    readCachedArticleMarkdown(document, context.locale),
+    document.contentType === 'project'
+      ? []
+      : listPrivateArticles(document.contentType, context.locale),
+    publicDocument
+      ? readCachedArticleMarkdown(publicDocument, context.locale)
+      : renderArticleMarkdown(document, context.locale),
   ])
+  const all = [...publicDocuments, ...privateDocuments]
   const currentWikiGroup =
     document.contentType === 'wiki'
       ? groupWikiDocuments(all).find((group) => group.key === wikiDocumentKey(document))
@@ -694,21 +707,23 @@ async function ArticlePage({
 
   const article = (
     <article className="mx-auto max-w-[100rem]" data-article-type={document.contentType}>
-      <script
-        type="application/ld+json"
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON is escaped to prevent closing the script element.
-        dangerouslySetInnerHTML={{
-          __html: serializeStructuredData(
-            articleStructuredData(
-              environment.siteBaseUrl,
-              document,
-              context.locale,
-              localizedTitle,
-              localizeContentText(documentSummary(document) ?? document.title, context.locale),
+      {publicDocument ? (
+        <script
+          type="application/ld+json"
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: JSON is escaped to prevent closing the script element.
+          dangerouslySetInnerHTML={{
+            __html: serializeStructuredData(
+              articleStructuredData(
+                environment.siteBaseUrl,
+                document,
+                context.locale,
+                localizedTitle,
+                localizeContentText(documentSummary(document) ?? document.title, context.locale),
+              ),
             ),
-          ),
-        }}
-      />
+          }}
+        />
+      ) : null}
       <header className="article-hero">
         <p className="font-medium text-primary text-sm uppercase">{t(document.contentType)}</p>
         <h1 className="mt-3 font-bold text-4xl tracking-tight sm:text-5xl">{localizedTitle}</h1>

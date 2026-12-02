@@ -70,7 +70,7 @@ function groupSourceDocuments(rowsInput: readonly unknown[]): readonly SearchSou
   const documents = new Map<string, SearchSourceDocument>()
   for (const rowInput of rowsInput) {
     const row = sourceRowSchema.parse(rowInput)
-    if (row.is_deleted) continue
+    if (row.is_deleted || row.raw_frontmatter.visibility === 'private') continue
     const existing = documents.get(row.document_id)
     const translations = existing ? { ...existing.translations } : {}
     if (row.translation_locale !== null && row.translated_markdown !== null) {
@@ -221,7 +221,7 @@ export class SearchIndexRepository {
         `DELETE FROM app.search_documents AS search
           USING app.documents AS document
           WHERE search.document_id = document.id
-            AND document.is_deleted
+            AND (document.is_deleted OR document.raw_frontmatter->>'visibility' = 'private')
             AND search.document_id = ANY($1::uuid[])
             AND search.locale = ANY($2::app.locale[])`,
         [documentIds, requestedLocales],

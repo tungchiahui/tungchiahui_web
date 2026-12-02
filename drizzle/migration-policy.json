@@ -138,6 +138,14 @@
       "requiresFreshRecoverableBackup": false,
       "reason": "Adds private Mi Fitness activity snapshots and website nutrition logs alongside existing health records.",
       "recovery": "Disable the activity collector and leave the additive health tables intact on rollback. Website food logs and settings survive rollback."
+    },
+    {
+      "tag": "0017_article_visibility",
+      "changeKind": "expand",
+      "risk": "medium",
+      "requiresFreshRecoverableBackup": false,
+      "reason": "Applies row visibility to public document, translation and search reads and versions public content caches on visibility changes.",
+      "recovery": "Retain the policies on Web rollback. Restore a visibility-aware content worker before syncing the new frontmatter field."
     }
   ]
 }
