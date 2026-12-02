@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { createAccountHttpHandler } from '../../src/control-plane/account-http'
 import { localOwnerPasswordHash } from '../../src/control-plane/owner-password'
@@ -99,6 +99,34 @@ async function request(
 }
 
 describe('unified account HTTP boundary', () => {
+  it('reads private articles only for current owner or user sessions', async () => {
+    const { repository } = fixture()
+    const store = { findByRoute: vi.fn(async () => undefined), list: vi.fn(async () => []) }
+    const handler = createAccountHttpHandler(configuration, repository, null, null, store)
+    const read = (headers: Headers, query = 'locale=en-us&path=/wiki/private') =>
+      handler(
+        '/api/ops/site/private-articles',
+        'GET',
+        headers,
+        new Uint8Array(),
+        new URLSearchParams(query),
+      )
+
+    expect((await read(origin)).status).toBe(404)
+    expect(store.findByRoute).not.toHaveBeenCalled()
+    for (const id of ['owner-id', 'alice-id']) {
+      const token = await repository.createSession(id)
+      const headers = new Headers({ cookie: `site_session=${token}` })
+      expect((await read(headers, 'locale=en-us&type=wiki')).status).toBe(200)
+      expect((await read(headers, 'locale=en-us&path=/projects/private')).status).toBe(400)
+      expect((await read(headers)).status).toBe(404)
+      await repository.revoke(token)
+      expect((await read(headers)).status).toBe(404)
+    }
+    expect(store.list).toHaveBeenCalledTimes(2)
+    expect(store.findByRoute).toHaveBeenCalledTimes(2)
+  })
+
   it('serves default content anonymously and rejects writes', async () => {
     const { handler } = fixture()
     const read = await request(handler, '/api/ops/start/data', 'GET', origin)

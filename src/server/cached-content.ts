@@ -11,10 +11,14 @@ import {
   parsePublicDocumentSummaries,
 } from './public-content'
 
+export const readContentVisibilityRevision = cache(() =>
+  getPublicContentRepository().visibilityRevision(),
+)
+
 export const readCachedDocument = cache(async (routePath: string, locale: AppLocale) => {
   const cached = await unstable_cache(
     () => getPublicContentRepository().findByRoute(routePath, locale),
-    ['public-document', locale, routePath],
+    ['public-document', locale, routePath, await readContentVisibilityRevision()],
     { revalidate: false, tags: [routeCacheTag(routePath)] },
   )()
   return cached === undefined ? undefined : parsePublicDocument(cached)
@@ -23,7 +27,7 @@ export const readCachedDocument = cache(async (routePath: string, locale: AppLoc
 export const listCachedDocuments = cache(async (contentType: ContentType, locale: AppLocale) => {
   const cached = await unstable_cache(
     () => getPublicContentRepository().list(contentType, locale),
-    ['public-document-summaries-v1', locale, contentType],
+    ['public-document-summaries', locale, contentType, await readContentVisibilityRevision()],
     { revalidate: false, tags: [contentTypeCacheTag(contentType)] },
   )()
   return parsePublicDocumentSummaries(cached)

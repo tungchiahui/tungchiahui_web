@@ -2,6 +2,7 @@
 
 import { Dialog } from '@base-ui/react/dialog'
 import { LogIn, LogOut, UserCircle } from 'lucide-react'
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { accountSessionResponseSchema } from '@/control-plane/account-contracts'
@@ -23,6 +24,7 @@ export function AccountButton({
     logoutFailed: string
   }
 }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [account, setAccount] = useState<string | null>(null)
   const [username, setUsername] = useState('')
@@ -37,6 +39,7 @@ export function AccountButton({
       // Same-tab listeners must still update when browser storage is unavailable.
     }
     window.dispatchEvent(new Event('personal-auth-change'))
+    router.refresh()
   }
   useEffect(() => {
     const controller = new AbortController()

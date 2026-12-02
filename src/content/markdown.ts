@@ -51,6 +51,7 @@ const frontmatterSchema = z
     path: z.string().min(1).optional(),
     title: z.string().trim().min(1),
     project: projectMetadataSchema.optional(),
+    visibility: z.enum(['public', 'private']).optional(),
   })
   .strict()
 
@@ -155,6 +156,9 @@ function prepareDocument(
       : 'wiki'
   if (contentType !== 'project' && frontmatter.project !== undefined) {
     throw new Error('Project presentation fields are only allowed in content/projects/*.md')
+  }
+  if (contentType === 'project' && frontmatter.visibility !== undefined) {
+    throw new Error('Article visibility is only allowed on Blog and Wiki documents')
   }
   if (contentType === 'project' && frontmatter.path !== undefined) {
     throw new Error('Project routes use the stable filename; omit frontmatter path')

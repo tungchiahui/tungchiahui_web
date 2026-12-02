@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { z } from 'zod'
+import { PublicContentRepository } from '../content/read-repository'
 import { HealthActivityRepository } from '../health/activity-repository'
 import { createHealthHttpHandler } from '../health/http'
 import { LegacyHealthRepository } from '../health/legacy'
@@ -320,11 +321,15 @@ export function createControlApiServer(configuration: ControlApiConfiguration) {
   const legacyHealth = configuration.databaseUrl
     ? new LegacyHealthRepository(configuration.databaseUrl)
     : null
+  const privateArticles = configuration.databaseUrl
+    ? new PublicContentRepository(configuration.databaseUrl, 'private')
+    : null
   const accountHandler = createAccountHttpHandler(
     configuration,
     accountSessions,
     applicationJobs,
     legacyHealth,
+    privateArticles,
   )
   const musicLibrary = configuration.databaseUrl
     ? new MusicLibraryRepository(configuration.databaseUrl)
@@ -456,6 +461,21 @@ export function createControlApiServer(configuration: ControlApiConfiguration) {
           createdAt: new Date().toISOString(),
           details: { path: url.pathname, method: request.method, status: result.status },
         })
+        sendJson(response, result)
+      } catch (error: unknown) {
+        sendJson(response, errorResponse(error))
+      }
+      return
+    }
+    if (url.pathname === '/api/ops/site/private-articles') {
+      try {
+        const result = await accountHandler(
+          url.pathname,
+          request.method ?? '',
+          requestHeaders(request),
+          new Uint8Array(),
+          url.searchParams,
+        )
         sendJson(response, result)
       } catch (error: unknown) {
         sendJson(response, errorResponse(error))
@@ -1071,6 +1091,7 @@ export function createControlApiServer(configuration: ControlApiConfiguration) {
         applicationJobs?.close(),
         translationJobs?.close(),
         accountSessions?.close(),
+        privateArticles?.close(),
         legacyHealth?.close(),
         healthRepository?.close(),
         healthActivity?.close(),
