@@ -205,6 +205,21 @@ describe('production secret initialization', () => {
     )
     const valid = env.replace('REPLACE_WITH_R2_SECRET', 'r2-backup-secret')
     expect(() => validateProductionEnvironmentContents(valid)).not.toThrow()
+    const mirror = 'TUNGCHIAHUI_TCR_REGISTRY=hkccr.ccs.tencentyun.com'
+    expect(() => validateProductionEnvironmentContents(`${valid}\n${mirror}`)).toThrow(
+      'TCR pull credentials are required',
+    )
+    expect(() =>
+      validateProductionEnvironmentContents(
+        `${valid}\n${mirror}\nTCR_PULL_USERNAME=reader\nTCR_PULL_PASSWORD=fixture`,
+      ),
+    ).not.toThrow()
+    expect(() =>
+      validateProductionEnvironmentContents(
+        `${valid}\nTUNGCHIAHUI_TCR_REGISTRY=unapproved.example`,
+      ),
+    ).toThrow()
+
     expect(() =>
       validateProductionEnvironmentContents(
         `${valid}\nHEALTH_REFERENCE_PROFILE_JSON='{"height":178,"birthDate":"2000-02-04","sex":"male"}'`,
