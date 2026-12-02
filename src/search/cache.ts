@@ -3,6 +3,7 @@ import 'server-only'
 import { unstable_cache } from 'next/cache'
 import { z } from 'zod'
 
+import { readContentVisibilityRevision } from '../server/cached-content'
 import { searchLocaleCacheTag } from '../web/cache-policy'
 import { searchRequestSchema, searchResultSchema } from './contracts'
 import { SearchIndexRepository } from './repository'
@@ -20,6 +21,7 @@ export async function readCachedSearch(input: unknown) {
     () => getSearchRepository().search(request),
     [
       'public-search',
+      await readContentVisibilityRevision(),
       request.locale,
       request.contentType ?? 'all',
       request.query,
