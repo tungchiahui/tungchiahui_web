@@ -38,7 +38,11 @@ describe('Tencent Cloud release mirror', () => {
       repository: `${domain}/tungchiahui/tungchiahui_web`,
       credentials: {},
     })
-    expect(configuredTcr({}, canonical)).toBeUndefined()
+    expect(configuredTcr({}, canonical)).toEqual({
+      repository: `${domain}/tungchiahui/tungchiahui_web`,
+      credentials: {},
+    })
+    expect(configuredTcr({ TUNGCHIAHUI_TCR_REGISTRY: '' }, canonical)).toBeUndefined()
     expect(configuredTcr(environment, 'ghcr.io/example/site')).toBeUndefined()
     expect(() => configuredTcr({ ...environment, TCR_PULL_PASSWORD: '' }, canonical)).toThrow()
     expect(() => tcrRepository('example.com')).toThrow()

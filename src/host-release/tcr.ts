@@ -9,12 +9,15 @@ export function tcrRepository(registry: unknown) {
 }
 
 export function configuredTcr(environment: Readonly<Record<string, string>>, repository: string) {
-  if (repository !== ghcrRepository || !environment.TUNGCHIAHUI_TCR_REGISTRY) return undefined
+  const registry = environment.TUNGCHIAHUI_TCR_REGISTRY
+  if (repository !== ghcrRepository || registry === '') return undefined
+  if (registry === undefined)
+    return { repository: tcrRepository('hkccr.ccs.tencentyun.com'), credentials: {} }
   const username = z.string().min(1).parse(environment.TCR_PULL_USERNAME)
   const password = z.string().min(1).parse(environment.TCR_PULL_PASSWORD)
   // The explicit pair also passes validation in the retained pre-anonymous release.
   return {
-    repository: tcrRepository(environment.TUNGCHIAHUI_TCR_REGISTRY),
+    repository: tcrRepository(registry),
     credentials:
       username === 'anonymous' && password === 'anonymous'
         ? {}
