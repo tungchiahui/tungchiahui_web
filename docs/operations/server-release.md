@@ -398,7 +398,7 @@ variable `TCR_REGISTRY` 设为 `ccr.ccs.tencentyun.com`，并在该地域配置�
 同步工作流按组件和 Digest 复制，重跑可复用已同步镜像。历史版本可由管理员按 GHCR
 发布记录和已验证的组件 Digest 单独补传，现有旧镜像继续可从 GHCR 回滚。
 
-确认生产主机能以独立拉取身份访问 TCR 后，在服务器原有的 `/etc/tungchiahui/.env` 中设置
+先确认生产当前版本支持镜像选择，且可回滚代际识别 TCR 配置字段。验证生产主机能以独立拉取身份访问 TCR 后，在服务器原有的 `/etc/tungchiahui/.env` 中设置
 
 ```dotenv
 TUNGCHIAHUI_TCR_REGISTRY=hkccr.ccs.tencentyun.com
