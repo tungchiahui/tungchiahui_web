@@ -22,6 +22,7 @@ import { BlogIndex } from '@/components/blog-index'
 import { BookmarkWorkspace } from '@/components/bookmark-workspace'
 import { CareerShell } from '@/components/career-shell'
 import { ContentLink } from '@/components/content-link'
+import { LockedArticleTitles } from '@/components/locked-article-titles'
 import { MoreDirectory } from '@/components/more-directory'
 import { MusicManagement } from '@/components/music-management'
 import { MusicPage } from '@/components/music-page'
@@ -45,10 +46,15 @@ import {
 import { readCachedArticleMarkdown } from '@/server/cached-markdown'
 import { environment } from '@/server/environment'
 import { listPrivateArticles, readPrivateArticle } from '@/server/private-articles'
-import type { PublicDocument, PublicDocumentSummary } from '@/server/public-content'
+import {
+  getPublicContentRepository,
+  type PublicDocument,
+  type PublicDocumentSummary,
+} from '@/server/public-content'
 import { renderArticleMarkdown } from '@/web/article-markdown'
 import { ContactPage } from './contact-page'
 import {
+  compareDocumentDates,
   documentDate,
   documentSummary,
   groupWikiDocuments,
@@ -392,9 +398,21 @@ async function ContentList({
     listCachedDocuments(contentType, context.locale),
     listPrivateArticles(contentType, context.locale),
   ])
-  const allDocuments = [...publicDocuments, ...privateDocuments]
   const parsedQuery = z.string().trim().max(200).safeParse(queryInput)
   const query = parsedQuery.success && parsedQuery.data ? parsedQuery.data : undefined
+  const allDocuments = privateDocuments
+    ? [...publicDocuments, ...privateDocuments].sort(compareDocumentDates)
+    : publicDocuments
+  const lockedTitles =
+    privateDocuments === undefined && !query
+      ? [
+          ...new Set(
+            (await getPublicContentRepository().listLockedTitles(contentType, context.locale)).map(
+              (title) => localizeContentText(title, context.locale),
+            ),
+          ),
+        ]
+      : []
   const searchResults = query
     ? await readCachedSearch({ contentType, limit: 50, locale: context.locale, query })
     : undefined
@@ -427,11 +445,20 @@ async function ContentList({
 
   if (contentType === 'wiki') {
     const matchedGroupKeys = new Set(documents.map(wikiDocumentKey))
-    const groups = groupWikiDocuments(
+    const wikiGroups = groupWikiDocuments(
       query
         ? allDocuments.filter((document) => matchedGroupKeys.has(wikiDocumentKey(document)))
         : documents,
     )
+    const groups =
+      privateDocuments && !query
+        ? wikiGroups.toSorted((left, right) =>
+            compareDocumentDates(
+              left.index ?? left.chapters[0]?.document,
+              right.index ?? right.chapters[0]?.document,
+            ),
+          )
+        : wikiGroups
     return (
       <section className="content-index content-index-wiki">
         <header className="content-index-hero">
@@ -449,6 +476,11 @@ async function ContentList({
           defaultValue={query}
           label={t('filterWiki')}
           submitLabel={t('searchSubmit')}
+        />
+        <LockedArticleTitles
+          titles={lockedTitles}
+          heading={t('privateArticleTitles')}
+          hint={t('privateArticleLogin')}
         />
         <div className="wiki-document-list">
           {groups.map((group) => (
@@ -479,6 +511,7 @@ async function ContentList({
     <BlogIndex
       context={context}
       documents={documents}
+      lockedTitles={lockedTitles}
       query={query}
       total={allDocuments.length}
       searchResults={searchResults}
@@ -669,7 +702,7 @@ async function ArticlePage({
       ? readCachedArticleMarkdown(publicDocument, context.locale)
       : renderArticleMarkdown(document, context.locale),
   ])
-  const all = [...publicDocuments, ...privateDocuments]
+  const all = [...publicDocuments, ...(privateDocuments ?? [])]
   const currentWikiGroup =
     document.contentType === 'wiki'
       ? groupWikiDocuments(all).find((group) => group.key === wikiDocumentKey(document))

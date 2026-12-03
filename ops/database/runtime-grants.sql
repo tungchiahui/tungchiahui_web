@@ -18,6 +18,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE site_migrator IN SCHEMA app
 REVOKE ALL ON SCHEMA drizzle FROM PUBLIC;
 DO $git_memory_grants$
 BEGIN
+  IF to_regclass('app.locked_article_titles') IS NOT NULL THEN
+    REVOKE ALL ON app.locked_article_titles FROM site_content_worker;
+  END IF;
   IF to_regclass('app.content_source_files') IS NOT NULL THEN
     REVOKE ALL ON app.content_source_files, app.content_sync_state, app.git_translation_entries FROM site_app, site_control_api;
   END IF;

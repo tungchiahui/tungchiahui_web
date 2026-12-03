@@ -8,11 +8,13 @@ import type { PublicDocumentSummary } from '@/server/public-content'
 import { documentDate, documentSummary, trafficPaths } from '@/web/content-compatibility'
 import { type PublicRouteContext, withLocalePrefix } from '@/web/routes'
 import { ContentLink as Link } from './content-link'
+import { LockedArticleTitles } from './locked-article-titles'
 import { TrafficMetrics } from './traffic-metrics'
 
 export async function BlogIndex({
   context,
   documents,
+  lockedTitles,
   query,
   total,
   searchResults,
@@ -20,6 +22,7 @@ export async function BlogIndex({
 }: Readonly<{
   context: PublicRouteContext
   documents: readonly PublicDocumentSummary[]
+  lockedTitles: readonly string[]
   query: string | undefined
   total: number
   searchResults: readonly SearchResult[] | undefined
@@ -62,6 +65,11 @@ export async function BlogIndex({
           </form>
         </search>
       </header>
+      <LockedArticleTitles
+        titles={lockedTitles}
+        heading={t('privateArticleTitles')}
+        hint={t('privateArticleLogin')}
+      />
       {query ? (
         <div className="blog-query">
           <p>

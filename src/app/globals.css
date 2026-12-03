@@ -65,6 +65,29 @@
   --ring: oklch(0.623 0.214 259.815);
 }
 
+.health-activity-palette {
+  color-scheme: light;
+  --health-total: light-dark(var(--color-blue-700), var(--color-blue-400));
+  --health-resting: light-dark(var(--color-slate-600), var(--color-slate-400));
+  --health-active: light-dark(var(--color-orange-700), var(--color-orange-400));
+  --health-intake: light-dark(var(--color-teal-700), var(--color-teal-400));
+  --health-deficit: light-dark(var(--color-amber-700), var(--color-amber-400));
+  --health-heart: light-dark(var(--color-red-700), var(--color-red-400));
+  --health-heart-low: light-dark(var(--color-red-500), var(--color-red-300));
+  --health-sleep: light-dark(var(--color-violet-700), var(--color-violet-400));
+  --health-steps: light-dark(var(--color-yellow-700), var(--color-yellow-400));
+}
+
+:root.dark .health-activity-palette {
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .health-activity-palette {
+    color-scheme: dark;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

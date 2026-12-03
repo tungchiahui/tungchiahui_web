@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { dailyEnergy, healthDay } from '../../src/health/activity-contracts'
+import { dailyEnergy, healthDay, workoutType } from '../../src/health/activity-contracts'
 import { cloudBatch } from '../../src/health/mifit'
 import { resolveNutrition } from '../../src/health/nutrition-log'
 
 const at = '2026-11-30T07:00:00.000Z'
 
 describe('personal health sources and energy', () => {
+  it('recognizes stored Xiaomi codes and keeps distinct unrecognized workouts filterable', () => {
+    expect(workoutType({ sport: null, sportCode: 2 })).toBe('walking')
+    expect(workoutType({ sport: null, sportCode: 15 })).toBe('hiking')
+    expect(workoutType({ sport: 'swimming', sportCode: 10 })).toBe('open_water_swimming')
+    expect(workoutType({ sport: 'tennis', sportCode: null })).toBe('tennis')
+    expect(workoutType({ sport: null, sportCode: 9_999 })).toBe('unknown:9999')
+    expect(workoutType({ sport: null, sportCode: null })).toBe('unknown')
+  })
+
   it('uses the last valid same-day S400 measurement, falls back to Mi Fitness, and counts website meals only', () => {
     const body = [
       {

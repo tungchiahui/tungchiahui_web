@@ -1,14 +1,104 @@
 'use client'
 
 import { useFormatter, useTranslations } from 'next-intl'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type PointerEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { healthTimeZone } from '@/health/contracts'
+import { cn } from '@/lib/utils'
 import { fieldClass } from './tracker-toolbar'
 
 export type ChartDay = { date: string; values: readonly (number | null)[]; note?: string }
-export type ChartSeries = { label: string; color: string; dashed?: boolean }
+type ChartSeries = { label: string; color: string; dashed?: boolean; width?: number }
 const minY = 18
 const startX = 50
+
+export function useHealthChartWidth() {
+  const container = useRef<HTMLElement>(null)
+  const [chartWidth, setChartWidth] = useState(730)
+  useEffect(() => {
+    const element = container.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry?.contentRect.width) setChartWidth(Math.max(230, entry.contentRect.width))
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  return { container, chartWidth }
+}
+
+export function HealthChartPlot({
+  label,
+  width,
+  height,
+  inspect,
+  clear,
+  commit,
+  tooltip,
+  children,
+}: {
+  label: string
+  width: number
+  height: number
+  inspect: (x: number) => void
+  clear: () => void
+  commit?: (x: number) => void
+  tooltip: { x: number; content: ReactNode } | null
+  children: ReactNode
+}) {
+  const pointerX = (event: PointerEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    return ((event.clientX - bounds.left) / bounds.width) * width
+  }
+  const tooltipWidth = Math.min(width - 16, 246)
+  return (
+    <div
+      className="relative touch-pan-y select-none"
+      onPointerMove={(event) => inspect(pointerX(event))}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return
+        if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId)
+        inspect(pointerX(event))
+      }}
+      onPointerUp={(event) => {
+        if (event.button === 0) commit?.(pointerX(event))
+      }}
+      onPointerCancel={clear}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse') clear()
+      }}
+    >
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="block w-full cursor-crosshair"
+        style={{ height }}
+        role="img"
+        aria-label={label}
+      >
+        <title>{label}</title>
+        {children}
+      </svg>
+      {tooltip && (
+        <div
+          aria-hidden="true"
+          data-testid="health-chart-tooltip"
+          className="pointer-events-none absolute top-2 z-10 rounded-xl border bg-card px-3 py-2 text-xs shadow-lg"
+          style={{
+            width: tooltipWidth,
+            left: Math.max(
+              8,
+              Math.min(
+                width - tooltipWidth - 8,
+                tooltip.x <= width / 2 ? tooltip.x + 12 : tooltip.x - tooltipWidth - 12,
+              ),
+            ),
+          }}
+        >
+          {tooltip.content}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function HealthChart({
   label,
@@ -27,25 +117,16 @@ export function HealthChart({
   axis?: 'zero' | 'hours'
   formatValue?: (value: number) => string
   hideReading?: boolean
-  selection?: { date: string; onChange: (date: string) => void }
+  selection?: { date: string; onChange: (date: string) => void; recordedOnly?: boolean }
 }) {
   const t = useTranslations('HealthActivity')
   const format = useFormatter()
   const id = useId()
-  const container = useRef<HTMLElement>(null)
-  const [chartWidth, setChartWidth] = useState(730)
-  useEffect(() => {
-    const element = container.current
-    if (!element || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry?.contentRect.width) setChartWidth(Math.max(230, entry.contentRect.width))
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
+  const { container, chartWidth } = useHealthChartWidth()
   const [chosen, select] = useState<string>()
+  const [inspectedDate, setInspectedDate] = useState<string>()
   const recorded = days.filter((day) => day.values.some((value) => value !== null))
-  const available = selection ? days : recorded
+  const available = selection && !selection.recordedOnly ? days : recorded
   const current =
     available.find((day) => day.date === (selection?.date ?? chosen)) ?? available.at(-1)
   const values = days.flatMap((day) => day.values.filter((value) => value !== null))
@@ -58,14 +139,15 @@ export function HealthChart({
   )
   const high = axis === 'hours' ? (hours.at(-1) ?? 1) : observedHigh
   const baseline = axis ? low : Math.floor(Math.min(...values, high)) - 1
-  const chartHeight = chartWidth < 480 ? 176 : 224
+  const chartHeight = chartWidth < 480 && series.length <= 3 ? 176 : 224
   const maxY = chartHeight - 31
   const endX = chartWidth - 17
   const y = (value: number) =>
     maxY - ((value - baseline) / Math.max(1, high - baseline)) * (maxY - minY)
   const width = (endX - startX) / days.length
   const x = (index: number) => startX + (index + 0.5) * width
-  const selectedIndex = days.findIndex((day) => day.date === current?.date)
+  const inspected = days.find((day) => day.date === inspectedDate)
+  const inspectedIndex = days.findIndex((day) => day.date === (inspected ?? current)?.date)
   const ticks =
     axis === 'hours'
       ? hours
@@ -79,6 +161,13 @@ export function HealthChart({
       day: 'numeric',
       timeZone: healthTimeZone,
     })
+  const dayAt = (pointerX: number) =>
+    days[Math.max(0, Math.min(days.length - 1, Math.floor((pointerX - startX) / width)))]
+  const selectDate = (date: string) => {
+    setInspectedDate(undefined)
+    const onChange = selection?.onChange ?? select
+    onChange(date)
+  }
   const line = (seriesIndex: number) => {
     let path = ''
     let open = false
@@ -96,26 +185,48 @@ export function HealthChart({
   return (
     <figure ref={container} className="mt-4 min-w-0">
       {recorded.length ? (
-        <svg
-          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
-          className="w-full cursor-crosshair"
-          role="img"
-          aria-label={label}
-          onPointerUp={(event) => {
-            const svg = event.currentTarget
-            const transform = svg.getScreenCTM()
-            if (!transform) return
-            const point = svg.createSVGPoint()
-            point.x = event.clientX
-            point.y = event.clientY
-            const local = point.matrixTransform(transform.inverse())
-            if (local.x < startX || local.x > endX || local.y < minY || local.y > maxY) return
-            const day = days[Math.min(days.length - 1, Math.floor((local.x - startX) / width))]
-            if (day && (selection || day.values.some((value) => value !== null)))
-              (selection?.onChange ?? select)(day.date)
+        <HealthChartPlot
+          label={label}
+          width={chartWidth}
+          height={chartHeight}
+          inspect={(pointerX) => setInspectedDate(dayAt(pointerX)?.date)}
+          clear={() => setInspectedDate(undefined)}
+          commit={(pointerX) => {
+            const day = dayAt(pointerX)
+            if (day && available.includes(day)) (selection?.onChange ?? select)(day.date)
           }}
+          tooltip={
+            inspected
+              ? {
+                  x: x(inspectedIndex),
+                  content: (
+                    <>
+                      <p className="font-semibold">{inspected.date}</p>
+                      <dl className="mt-1.5 space-y-1">
+                        {series.map((item, index) => {
+                          const value = inspected.values[index]
+                          return (
+                            <div key={item.label} className="flex justify-between gap-2">
+                              <dt className="inline-flex items-center gap-1.5">
+                                <SeriesLine series={item} />
+                                {item.label}
+                              </dt>
+                              <dd className="shrink-0 font-medium tabular-nums">
+                                {value == null ? t('missing') : reading(value)}
+                              </dd>
+                            </div>
+                          )
+                        })}
+                      </dl>
+                      {inspected.note && (
+                        <p className="mt-1.5 text-muted-foreground">{inspected.note}</p>
+                      )}
+                    </>
+                  ),
+                }
+              : null
+          }
         >
-          <title>{label}</title>
           {ticks
             .filter((value, index, all) => all.indexOf(value) === index)
             .map((value) => (
@@ -140,10 +251,10 @@ export function HealthChart({
                 />
               </g>
             ))}
-          {selectedIndex >= 0 && (
+          {inspectedIndex >= 0 && (
             <line
-              x1={x(selectedIndex)}
-              x2={x(selectedIndex)}
+              x1={x(inspectedIndex)}
+              x2={x(inspectedIndex)}
               y1={minY}
               y2={maxY}
               stroke="currentColor"
@@ -157,7 +268,7 @@ export function HealthChart({
               d={line(index)}
               fill="none"
               stroke={item.color}
-              strokeWidth="2.5"
+              strokeWidth={item.width ?? 2.5}
               strokeDasharray={item.dashed ? '7 5' : undefined}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -168,19 +279,14 @@ export function HealthChart({
               {day.values.map((value, j) => {
                 const item = series[j]
                 if (value === null || !item) return null
-                const description =
-                  `${shortDate(day.date)} · ${item.label} ${reading(value)}` +
-                  (day.note ? ` · ${day.note}` : '')
                 return (
                   <circle
                     key={item.label}
                     cx={x(index)}
                     cy={y(value)}
-                    r={day.date === current?.date ? 5 : days.length > 30 ? 2 : 2.8}
+                    r={index === inspectedIndex ? 5 : days.length > 30 ? 2 : 2.8}
                     fill={item.color}
-                  >
-                    <title>{description}</title>
-                  </circle>
+                  />
                 )
               })}
               {(index === 0 ||
@@ -198,19 +304,19 @@ export function HealthChart({
               )}
             </g>
           ))}
-        </svg>
+        </HealthChartPlot>
       ) : (
         <p className="mb-4 text-sm text-muted-foreground">{t('noData')}</p>
       )}
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         {current && (
-          <label className="flex items-center gap-2" htmlFor={id}>
-            <span className="text-muted-foreground">{t('chartDate')}</span>
+          <label className="flex basis-full items-center gap-2 sm:basis-auto" htmlFor={id}>
+            <span className="shrink-0 text-muted-foreground">{t('chartDate')}</span>
             <select
               id={id}
-              className={fieldClass}
+              className={cn(fieldClass, 'min-h-11 w-auto')}
               value={current?.date ?? ''}
-              onChange={(event) => (selection?.onChange ?? select)(event.target.value)}
+              onChange={(event) => selectDate(event.target.value)}
             >
               {available.map((day) => (
                 <option value={day.date} key={day.date}>
@@ -225,15 +331,7 @@ export function HealthChart({
             const value = current?.values[index]
             return (
               <span key={item.label} className="inline-flex items-center gap-1.5 tabular-nums">
-                <svg viewBox="0 0 16 8" className="h-2 w-4" aria-hidden="true">
-                  <path
-                    d="M1 4h14"
-                    stroke={item.color}
-                    strokeWidth="2"
-                    strokeDasharray={item.dashed ? '4 3' : undefined}
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <SeriesLine series={item} />
                 {item.label}
                 {!hideReading && <strong>{value == null ? t('missing') : reading(value)}</strong>}
               </span>
@@ -244,5 +342,19 @@ export function HealthChart({
         ) : null}
       </figcaption>
     </figure>
+  )
+}
+
+function SeriesLine({ series }: { series: ChartSeries }) {
+  return (
+    <svg viewBox="0 0 16 8" className="h-2 w-4 shrink-0" aria-hidden="true">
+      <path
+        d="M2 4h12"
+        stroke={series.color}
+        strokeWidth={series.width ?? 2.5}
+        strokeDasharray={series.dashed ? '4 3' : undefined}
+        strokeLinecap="round"
+      />
+    </svg>
   )
 }

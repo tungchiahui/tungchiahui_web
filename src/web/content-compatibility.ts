@@ -159,6 +159,19 @@ export function documentDate(document: PublicDocumentSummary) {
   return filenameDate ?? document.sourceUpdatedAt?.toISOString().slice(0, 10)
 }
 
+export function compareDocumentDates(
+  left: PublicDocumentSummary | undefined,
+  right: PublicDocumentSummary | undefined,
+) {
+  const leftDate = left ? (documentDate(left) ?? '') : ''
+  const rightDate = right ? (documentDate(right) ?? '') : ''
+  return (
+    rightDate.localeCompare(leftDate) ||
+    (right?.sourceUpdatedAt?.getTime() ?? 0) - (left?.sourceUpdatedAt?.getTime() ?? 0) ||
+    (left?.sourcePath ?? '').localeCompare(right?.sourcePath ?? '')
+  )
+}
+
 export function documentSummary(document: PublicDocument | PublicDocumentSummary) {
   if (!('rawMarkdown' in document)) return document.summary
   const description = document.rawFrontmatter.description

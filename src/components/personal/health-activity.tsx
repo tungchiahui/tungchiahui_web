@@ -21,18 +21,26 @@ import {
   healthDay,
   healthSummarySchema,
   heartPointSchema,
+  type KnownWorkoutType,
   mealTypes,
   shiftDay,
   workoutType,
 } from '@/health/activity-contracts'
 import { healthTimeZone } from '@/health/contracts'
+import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
-import { type ChartDay, HealthChart } from './health-charts'
+import { type ChartDay, HealthChart, HealthChartPlot, useHealthChartWidth } from './health-charts'
 import { fieldClass, panelClass } from './tracker-toolbar'
 
 const endpoint = '/api/ops/health/activity'
-const chartColor = 'var(--primary)'
-const secondColor = 'var(--muted-foreground)'
+const totalColor = 'var(--health-total)'
+const restingColor = 'var(--health-resting)'
+const activeColor = 'var(--health-active)'
+const intakeColor = 'var(--health-intake)'
+const deficitColor = 'var(--health-deficit)'
+const heartColor = 'var(--health-heart)'
+const stepsColor = 'var(--health-steps)'
+const sleepColor = 'var(--health-sleep)'
 async function getHealth<T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) {
   const result = await fetch(path, {
     cache: 'no-store',
@@ -128,23 +136,27 @@ export function TodayHealth({
   const cards = [
     {
       label: t('loggedIntake'),
+      color: intakeColor,
       value: format.value(row?.intake ?? null, 'kcal'),
       note: row?.intake == null ? t('intakeUnrecorded') : t('mealsLogged', { count: meals.logged }),
     },
     {
       label: t('active'),
+      color: activeColor,
       value: format.value(row?.active ?? null, 'kcal'),
       note: t('restingAmount', { value: format.value(row?.resting ?? null, 'kcal') }),
       secondary: t('total', { value: format.value(row?.total ?? null, 'kcal') }),
     },
     {
       label: t(gap !== null && gap < 0 ? 'estimatedSurplus' : 'energyBalance'),
+      color: deficitColor,
       value: format.value(gap === null ? null : Math.abs(gap), 'kcal'),
       note: gap === null || !meals.hasUnrecorded ? t('partialToday') : t('partialMeals'),
       secondary: gap !== null && meals.hasUnrecorded ? t('partialToday') : undefined,
     },
     {
       label: t('steps'),
+      color: stepsColor,
       value: format.value(steps?.steps ?? null),
       note: t('distanceAmount', {
         value: format.value(steps?.distanceM == null ? null : steps.distanceM / 1000, 'km'),
@@ -152,7 +164,7 @@ export function TodayHealth({
     },
   ]
   return (
-    <section aria-label={t('todayTitle')}>
+    <section className="health-activity-palette" aria-label={t('todayTitle')}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-lg">{t('todayTitle')}</h2>
         <Button className="h-11 gap-1.5 rounded-xl" onClick={() => onRecord(summary.today)}>
@@ -161,10 +173,15 @@ export function TodayHealth({
         </Button>
       </div>
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {cards.map(({ label, value, note, secondary }) => (
+        {cards.map(({ label, value, note, secondary, color }) => (
           <div key={label} className="min-w-0 rounded-2xl border bg-card p-3 sm:p-4">
             <dt className="font-medium text-muted-foreground text-xs sm:text-sm">{label}</dt>
-            <dd className="mt-1 font-semibold text-xl tabular-nums tracking-tight">{value}</dd>
+            <dd
+              className="mt-1 font-semibold text-xl tabular-nums tracking-tight"
+              style={{ color }}
+            >
+              {value}
+            </dd>
             <dd className="mt-1 text-muted-foreground text-xs leading-relaxed">{note}</dd>
             {secondary && <dd className="text-muted-foreground text-xs">{secondary}</dd>}
           </div>
@@ -203,25 +220,37 @@ export function HealthActivity({
       .join(' · ')
     return {
       date: item,
-      values: [row?.total ?? null, row?.intake ?? null, row?.deficit ?? null],
+      values: [
+        row?.total ?? null,
+        row?.resting ?? null,
+        row?.active ?? null,
+        row?.intake ?? null,
+        row?.deficit ?? null,
+      ],
       note: status,
     }
   })
   const readings = [
-    { label: t('resting'), value: format.value(day?.resting ?? null, 'kcal') },
-    { label: t('active'), value: format.value(day?.active ?? null, 'kcal') },
-    { label: t('totalExpenditure'), value: format.value(day?.total ?? null, 'kcal') },
+    { label: t('resting'), value: format.value(day?.resting ?? null, 'kcal'), color: restingColor },
+    { label: t('active'), value: format.value(day?.active ?? null, 'kcal'), color: activeColor },
+    {
+      label: t('totalExpenditure'),
+      value: format.value(day?.total ?? null, 'kcal'),
+      color: totalColor,
+    },
     {
       label: t('loggedIntake'),
+      color: intakeColor,
       value: day?.intake == null ? t('intakeUnrecorded') : format.value(day.intake, 'kcal'),
     },
     {
       label: t(gap !== null && gap < 0 ? 'estimatedSurplus' : 'energyBalance'),
+      color: deficitColor,
       value: format.value(gap === null ? null : Math.abs(gap), 'kcal'),
     },
   ]
   return (
-    <section className={panelClass} aria-label={t('energyTrend')}>
+    <section className={`${panelClass} health-activity-palette`} aria-label={t('energyTrend')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold text-xl">{t('energyTrend')}</h2>
         <RangeField range={range} onRange={setRange} options={[7, 30, 90]} />
@@ -231,9 +260,11 @@ export function HealthActivity({
         days={days}
         selection={{ date, onChange: setSelectedDate }}
         series={[
-          { label: t('totalExpenditure'), color: chartColor },
-          { label: t('loggedIntake'), color: 'var(--color-teal-500)' },
-          { label: t('energyBalance'), color: 'var(--color-amber-500)', dashed: true },
+          { label: t('totalExpenditure'), color: totalColor, width: 3 },
+          { label: t('resting'), color: restingColor, width: 1.75 },
+          { label: t('active'), color: activeColor, width: 1.75 },
+          { label: t('loggedIntake'), color: intakeColor },
+          { label: t('energyBalance'), color: deficitColor, dashed: true },
         ]}
         axis="zero"
         hideReading
@@ -241,10 +272,15 @@ export function HealthActivity({
       />
       <div className="mt-4 rounded-xl border bg-muted/25 p-3 sm:p-4">
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {readings.map(({ label, value }) => (
+          {readings.map(({ label, value, color }) => (
             <div key={label}>
               <dt className="text-muted-foreground text-xs">{label}</dt>
-              <dd className="mt-1 font-semibold text-sm tabular-nums sm:text-base">{value}</dd>
+              <dd
+                className="mt-1 font-semibold text-sm tabular-nums sm:text-base"
+                style={{ color }}
+              >
+                {value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -299,13 +335,26 @@ const sportIcons = {
   treadmill: Footprints,
   stationary_biking: Bike,
   swimming: Waves,
+  pool_swimming: Waves,
+  open_water_swimming: Waves,
   strength_training: Dumbbell,
+  dumbbell_training: Dumbbell,
+  barbell_training: Dumbbell,
   hiking: Mountain,
+  mountaineering: Mountain,
   elliptical: Activity,
   yoga: PersonStanding,
   rowing: Waves,
-} as const
-const sportNames = Object.keys(sportIcons) as (keyof typeof sportIcons)[]
+  free_training: Activity,
+  jump_rope: Activity,
+  stair_climbing_machine: Footprints,
+  stair_climbing: Footprints,
+  stepper: Footprints,
+  physical_training: Activity,
+  spinning: Bike,
+} satisfies Record<KnownWorkoutType, typeof Activity>
+
+const sportNames = Object.keys(sportIcons) as KnownWorkoutType[]
 
 export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' | 'today'> }) {
   const t = useTranslations('HealthActivity')
@@ -314,11 +363,16 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
   const [kind, setKind] = useState('all')
   const [limit, setLimit] = useState(12)
   const id = useId()
-  const types = [...new Set(summary.workouts.map(workoutType))].sort()
   const sportName = (sport: string) => {
     const key = sportNames.find((name) => name === sport)
-    return key ? t(`sports.${key}`) : t('otherSport', { sport: sport.replaceAll('_', ' ') })
+    return key
+      ? t(`sports.${key}`)
+      : t('otherSport', { sport: sport.replace(/^unknown:/u, '').replaceAll('_', ' ') })
   }
+  const types = [...new Set(summary.workouts.map(workoutType))].map((value) => ({
+    value,
+    label: sportName(value),
+  }))
   const start = shiftDay(summary.today, 1 - range)
   const rows = summary.workouts
     .filter((item) => {
@@ -330,7 +384,7 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
     .sort((a, b) => b.start - a.start)
   const seconds = rows.flatMap((row) => (row.durationSeconds === null ? [] : [row.durationSeconds]))
   return (
-    <section className={panelClass} aria-label={t('workoutsTitle')}>
+    <section className={`${panelClass} health-activity-palette`} aria-label={t('workoutsTitle')}>
       <h2 className="font-semibold text-xl">{t('workoutsTitle')}</h2>
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border bg-muted/30 p-3 sm:px-4">
         <RangeField
@@ -353,9 +407,9 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
             }}
           >
             <option value="all">{t('allTypes')}</option>
-            {types.map((type) => (
-              <option key={type} value={type}>
-                {sportName(type)}
+            {types.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
@@ -409,7 +463,7 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
               <li key={row.start}>
                 <details className="group overflow-hidden rounded-xl border bg-card text-sm">
                   <summary className="grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:px-4 [&::-webkit-details-marker]:hidden">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--health-active)_12%,transparent)] text-(--health-active)">
                       <Icon className="size-5" aria-hidden="true" />
                     </span>
                     <span className="min-w-0">
@@ -476,51 +530,169 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
   )
 }
 
-function HeartTimeline({ points }: { points: HeartPoint[] }) {
+function HeartTimeline({ date, points }: { date: string; points: HeartPoint[] }) {
   const t = useTranslations('HealthActivity')
+  const format = useHealthFormat()
+  const { container, chartWidth } = useHealthChartWidth()
+  const [pointIndex, setPointIndex] = useState<number>()
   if (!points.length) return <p className="mt-3 text-sm text-muted-foreground">{t('noData')}</p>
   const min = Math.min(...points.map((point) => point.bpm))
   const max = Math.max(...points.map((point) => point.bpm))
-  const day = healthDay(new Date((points[0]?.time ?? 0) * 1000))
-  const start = Date.parse(`${day}T00:00:00+08:00`) / 1000
-  const x = (time: number) => 40 + ((time - start) / 86_400) * 650
-  const y = (bpm: number) => 118 - ((bpm - min) / Math.max(1, max - min)) * 100
+  const start = Date.parse(`${date}T00:00:00+08:00`) / 1000
+  const left = 36
+  const plotWidth = chartWidth - left - 18
+  const height = chartWidth < 480 ? 168 : 192
+  const bottom = height - 28
+  const x = (time: number) => left + ((time - start) / 86_400) * plotWidth
+  const y = (bpm: number) =>
+    min === max ? (bottom + 18) / 2 : bottom - ((bpm - min) / (max - min)) * (bottom - 18)
+  const selected = pointIndex === undefined ? undefined : points[pointIndex]
+  const sliderPoint = selected ?? points.at(-1)
+  const sliderLabel = sliderPoint
+    ? `${format.clock(sliderPoint.time)} · ${format.value(sliderPoint.bpm, 'bpm')}`
+    : ''
   let path = ''
-  let previous: HeartPoint | undefined
-  for (const point of points) {
-    path += `${previous && point.time - previous.time <= 300 ? 'L' : 'M'}${x(point.time)},${y(point.bpm)} `
-    previous = point
+  const isolated: HeartPoint[] = []
+  for (const [index, point] of points.entries()) {
+    const previous = points[index - 1]
+    const next = points[index + 1]
+    const connected = previous && point.time - previous.time <= 300
+    path += `${connected ? 'L' : 'M'}${x(point.time)},${y(point.bpm)} `
+    if (!connected && (!next || next.time - point.time > 300)) isolated.push(point)
   }
   return (
-    <figure className="mt-4">
-      <svg viewBox="0 0 720 152" className="w-full" role="img" aria-label={t('heartTimeline')}>
-        <title>{t('heartTimeline')}</title>
-        <path d={path} fill="none" stroke={chartColor} strokeWidth="2" />
-        {points.length === 1 && points[0] && (
-          <circle cx={x(points[0].time)} cy={y(points[0].bpm)} r="3" fill={chartColor} />
+    <figure ref={container} className="mt-3 min-w-0">
+      <HealthChartPlot
+        label={t('heartTimeline')}
+        width={chartWidth}
+        height={height}
+        inspect={(pointerX) => {
+          const time = start + ((pointerX - left) / plotWidth) * 86_400
+          let closest = 0
+          let distance = Infinity
+          for (const [index, point] of points.entries()) {
+            const delta = Math.abs(point.time - time)
+            if (delta < distance) {
+              closest = index
+              distance = delta
+            }
+          }
+          setPointIndex(closest)
+        }}
+        clear={() => setPointIndex(undefined)}
+        tooltip={
+          selected
+            ? {
+                x: x(selected.time),
+                content: <p className="font-medium tabular-nums">{sliderLabel}</p>,
+              }
+            : null
+        }
+      >
+        <path d={path} fill="none" stroke={heartColor} strokeWidth="2" />
+        {isolated.map((point) => (
+          <circle key={point.time} cx={x(point.time)} cy={y(point.bpm)} r="2.5" fill={heartColor} />
+        ))}
+        {selected && (
+          <>
+            <line
+              x1={x(selected.time)}
+              x2={x(selected.time)}
+              y1="18"
+              y2={bottom}
+              stroke="currentColor"
+              opacity="0.35"
+              strokeDasharray="4 4"
+            />
+            <circle cx={x(selected.time)} cy={y(selected.bpm)} r="4.5" fill={heartColor} />
+          </>
         )}
         {[0, 6, 12, 18, 24].map((hour) => (
           <text
             key={hour}
             x={x(start + hour * 3600)}
-            y="144"
-            textAnchor="middle"
-            fontSize="14"
+            y={height - 8}
+            textAnchor={hour === 0 ? 'start' : hour === 24 ? 'end' : 'middle'}
+            fontSize="12"
             fill="currentColor"
           >
             {String(hour).padStart(2, '0')}:00
           </text>
         ))}
         {[...new Set([min, max])].map((bpm) => (
-          <text key={bpm} x="34" y={y(bpm) + 4} textAnchor="end" fontSize="14" fill="currentColor">
+          <text
+            key={bpm}
+            x={left - 6}
+            y={y(bpm) + 4}
+            textAnchor="end"
+            fontSize="12"
+            fill="currentColor"
+          >
             {bpm}
           </text>
         ))}
-      </svg>
-      <figcaption className="text-sm text-muted-foreground">
-        {t('heartSampleCount', { count: points.length })} · {min}–{max} bpm
+      </HealthChartPlot>
+      <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm">
+        <span className="text-muted-foreground">
+          {t('heartSampleCount', { count: points.length })} · {min}–{max} bpm
+        </span>
+        {points.length > 1 && (
+          <label className="flex min-h-11 flex-wrap items-center gap-x-2">
+            {t('chartTime')}
+            <input
+              type="range"
+              min={0}
+              max={points.length - 1}
+              value={pointIndex ?? points.length - 1}
+              onChange={(event) => setPointIndex(event.target.valueAsNumber)}
+              className="min-h-11 w-32 accent-(--health-heart)"
+              aria-valuetext={sliderLabel}
+            />
+          </label>
+        )}
       </figcaption>
     </figure>
+  )
+}
+
+function DailyHeartTimeline({ date }: { date: string }) {
+  const t = useTranslations('HealthActivity')
+  const [result, setResult] = useState<HeartPoint[] | 'failed'>()
+  const [request, setRequest] = useState({ date })
+  useEffect(() => {
+    const controller = new AbortController()
+    getHealth(
+      `${endpoint}?heartDate=${encodeURIComponent(request.date)}`,
+      z.object({ points: z.array(heartPointSchema) }),
+      controller.signal,
+    )
+      .then(({ points }) => {
+        if (!controller.signal.aborted) setResult(points)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult('failed')
+      })
+    return () => controller.abort()
+  }, [request])
+  if (result === 'failed')
+    return (
+      <p className="mt-3 text-sm">
+        {t('loadFailed')}{' '}
+        <Button
+          onClick={() => {
+            setResult(undefined)
+            setRequest({ date })
+          }}
+        >
+          {t('retry')}
+        </Button>
+      </p>
+    )
+  if (result) return <HeartTimeline date={date} points={result} />
+  return (
+    <p role="status" className="mt-3 text-sm">
+      {t('loading')}
+    </p>
   )
 }
 
@@ -528,38 +700,22 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
   const t = useTranslations('HealthActivity')
   const format = useHealthFormat()
   const [range, setRange] = useState(7)
-  const [heartDate, setHeartDate] = useState('')
+  const [chosenHeartDate, setHeartDate] = useState('')
   const [sleepDate, setSleepDate] = useState('')
-  const [heart, setHeart] = useState<{ date: string; points: HeartPoint[] }>()
-  const [failedDate, setFailedDate] = useState('')
-  const [attempt, setAttempt] = useState(0)
   const heartId = useId()
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retries must repeat the same date request.
-  useEffect(() => {
-    if (!heartDate) return
-    const controller = new AbortController()
-    getHealth(
-      `${endpoint}?heartDate=${encodeURIComponent(heartDate)}`,
-      z.object({ points: z.array(heartPointSchema) }),
-      controller.signal,
-    )
-      .then(({ points }) => {
-        if (!controller.signal.aborted) setHeart({ date: heartDate, points })
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailedDate(heartDate)
-      })
-    return () => controller.abort()
-  }, [heartDate, attempt])
   const dates = daySpan(summary.today, range)
   const heartDays = new Map(summary.heartRate.map((entry) => [entry.date, entry]))
+  const heartDates = dates.filter((date) => heartDays.has(date))
+  const yesterday = shiftDay(summary.today, -1)
+  const defaultHeartDate = heartDays.has(yesterday) ? yesterday : heartDates.at(-1)
+  const heartDate = heartDates.includes(chosenHeartDate) ? chosenHeartDate : defaultHeartDate
   const sleeping = new Map(summary.sleep.map((entry) => [entry.date, entry]))
   const steps = new Map(summary.steps.map((entry) => [entry.date, entry]))
   const selectedSleepDate =
     sleepDate || dates.findLast((date) => sleeping.has(date)) || summary.today
   const sleep = sleeping.get(selectedSleepDate)
   return (
-    <section className={panelClass} aria-label={t('recoveryTitle')}>
+    <section className={`${panelClass} health-activity-palette`} aria-label={t('recoveryTitle')}>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h3 className="font-semibold text-xl">{t('recoveryTitle')}</h3>
         <RangeField
@@ -567,7 +723,6 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
           onRange={(value) => {
             setRange(value)
             setSleepDate('')
-            setHeartDate('')
           }}
           options={[7, 30, 90]}
         />
@@ -587,7 +742,7 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
                   : t('distanceAmount', { value: format.value(data.distanceM / 1000, 'km') }),
             }
           })}
-          series={[{ label: t('steps'), color: chartColor }]}
+          series={[{ label: t('steps'), color: stepsColor }]}
           unit=""
         />
       </details>
@@ -599,53 +754,38 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
           values: [heartDays.get(date)?.min ?? null, heartDays.get(date)?.max ?? null],
         }))}
         series={[
-          { label: t('minimumBpm'), color: chartColor },
-          { label: t('maximumBpm'), color: secondColor },
+          { label: t('minimumBpm'), color: 'var(--health-heart-low)', dashed: true },
+          { label: t('maximumBpm'), color: heartColor },
         ]}
+        selection={{ date: heartDate ?? '', onChange: setHeartDate, recordedOnly: true }}
         unit="bpm"
       />
-      {dates.some((date) => heartDays.has(date)) && (
-        <label htmlFor={heartId} className="mt-4 inline-flex items-center gap-2 text-sm">
-          {t('heartTimeline')}
-          <select
-            id={heartId}
-            className={fieldClass}
-            value={heartDate}
-            onChange={(event) => {
-              setHeartDate(event.target.value)
-              setFailedDate('')
-              setHeart(undefined)
-            }}
-          >
-            <option value="">{t('chooseDay')}</option>
-            {dates
-              .filter((date) => heartDays.has(date))
-              .map((date) => (
-                <option key={date}>{date}</option>
-              ))}
-          </select>
-        </label>
-      )}
-      {heartDate &&
-        (heart?.date === heartDate ? (
-          <HeartTimeline points={heart.points} />
-        ) : failedDate === heartDate ? (
-          <p className="mt-3 text-sm">
-            {t('loadFailed')}{' '}
-            <Button
-              onClick={() => {
-                setFailedDate('')
-                setAttempt(attempt + 1)
-              }}
+      <section className="mt-6 border-t pt-4" aria-label={t('heartTimeline')}>
+        <h4 className="font-medium">{t('heartTimeline')}</h4>
+        {heartDate ? (
+          <>
+            <label
+              htmlFor={heartId}
+              className="mt-2 inline-flex flex-wrap items-center gap-2 text-sm"
             >
-              {t('retry')}
-            </Button>
-          </p>
+              {t('chartDate')}
+              <select
+                id={heartId}
+                className={cn(fieldClass, 'min-h-11 w-auto')}
+                value={heartDate}
+                onChange={(event) => setHeartDate(event.target.value)}
+              >
+                {heartDates.map((date) => (
+                  <option key={date}>{date}</option>
+                ))}
+              </select>
+            </label>
+            <DailyHeartTimeline key={heartDate} date={heartDate} />
+          </>
         ) : (
-          <p role="status" className="mt-3 text-sm">
-            {t('loading')}
-          </p>
-        ))}
+          <p className="mt-2 text-muted-foreground text-sm">{t('noData')}</p>
+        )}
+      </section>
       <section className="mt-6 border-t pt-4" aria-label={t('sleep')}>
         <h4 className="font-medium">{t('sleep')}</h4>
         <HealthChart
@@ -654,7 +794,7 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
             const minutes = sleeping.get(date)?.asleepMin
             return { date, values: [minutes == null ? null : minutes / 60] }
           })}
-          series={[{ label: t('sleep'), color: chartColor }]}
+          series={[{ label: t('sleep'), color: sleepColor }]}
           unit={t('hourUnit')}
           axis="hours"
           formatValue={(hours) => format.duration(Math.round(hours * 3600))}
@@ -667,31 +807,36 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
                 [
                   t('stages.deep'),
                   format.duration(sleep.deepMin === null ? null : sleep.deepMin * 60),
+                  sleepColor,
                 ],
                 [
                   t('stages.light'),
                   format.duration(sleep.lightMin === null ? null : sleep.lightMin * 60),
+                  sleepColor,
                 ],
                 [
                   t('stages.rem'),
                   format.duration(sleep.remMin === null ? null : sleep.remMin * 60),
+                  sleepColor,
                 ],
                 [
                   t('stages.awake'),
                   format.duration(sleep.awakeMin === null ? null : sleep.awakeMin * 60),
+                  sleepColor,
                 ],
                 [
                   t('averageBpm'),
                   sleep.invalidBpm ? t('invalid') : format.value(sleep.avgBpm, 'bpm'),
+                  heartColor,
                 ],
                 [
                   t('averageSpo2'),
                   sleep.invalidSpo2 ? t('invalid') : format.value(sleep.avgSpo2, '%'),
                 ],
-              ].map(([name, value]) => (
+              ].map(([name, value, color]) => (
                 <div key={name}>
                   <dt className="text-muted-foreground">{name}</dt>
-                  <dd>{value}</dd>
+                  <dd style={{ color }}>{value}</dd>
                 </div>
               ))}
             </dl>
