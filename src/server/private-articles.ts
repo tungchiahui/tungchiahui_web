@@ -38,7 +38,7 @@ export const readPrivateArticle = cache(async (path: string, locale: AppLocale) 
 export const listPrivateArticles = cache(async (type: 'blog' | 'wiki', locale: AppLocale) => {
   const body = await readPrivateArticles(new URLSearchParams({ locale, type }))
   return body === undefined
-    ? []
+    ? undefined
     : parsePublicDocumentSummaries(
         z.object({ documents: z.array(z.unknown()) }).parse(body).documents,
       )

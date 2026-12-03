@@ -60,3 +60,4 @@ ADR 是不可变的历史记录。
 健康中心的活动、饮食记录和浏览器会话见 [ADR 0035](0035-health-activity-food-log-and-browser-session.md)。
 
 - `0036-tcr-release-image-mirror.md`
+- [ADR 0037 — 公开展示带锁的文章标题](0037-public-locked-article-titles.md)

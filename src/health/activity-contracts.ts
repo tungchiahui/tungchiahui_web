@@ -217,6 +217,39 @@ export function dailyEnergy(
     })
 }
 
-export function workoutType(record: Workout) {
-  return record.sport ?? 'unknown'
+// Xiaomi MIoT Watch 6 sport-type values, plus strength training verified by mifit 0.4.0.
+const xiaomiWorkoutTypes = {
+  1: 'running',
+  2: 'walking',
+  3: 'treadmill',
+  4: 'mountaineering',
+  6: 'biking',
+  7: 'stationary_biking',
+  8: 'free_training',
+  9: 'pool_swimming',
+  10: 'open_water_swimming',
+  11: 'elliptical',
+  12: 'yoga',
+  13: 'rowing',
+  14: 'jump_rope',
+  15: 'hiking',
+  300: 'stair_climbing_machine',
+  301: 'stair_climbing',
+  302: 'stepper',
+  308: 'strength_training',
+  311: 'physical_training',
+  313: 'dumbbell_training',
+  314: 'barbell_training',
+  324: 'spinning',
+} as const
+
+type XiaomiWorkoutType = (typeof xiaomiWorkoutTypes)[keyof typeof xiaomiWorkoutTypes]
+const xiaomiWorkoutTypeByCode = new Map<number, XiaomiWorkoutType>(
+  Object.entries(xiaomiWorkoutTypes).map(([code, sport]) => [Number(code), sport]),
+)
+export type KnownWorkoutType = XiaomiWorkoutType | 'unknown' | 'swimming'
+
+export function workoutType({ sport, sportCode }: Pick<Workout, 'sport' | 'sportCode'>) {
+  if (sportCode === null) return sport ?? 'unknown'
+  return xiaomiWorkoutTypeByCode.get(sportCode) ?? sport ?? `unknown:${sportCode}`
 }

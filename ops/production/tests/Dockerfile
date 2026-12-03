@@ -12,6 +12,7 @@ COPY tools/health ./tools/health
 COPY tools/production ./tools/production
 COPY tools/control ./tools/control
 COPY tools/dev/control-auth-fixture.ts ./tools/dev/control-auth-fixture.ts
+COPY tests/fixtures/locked-articles.ts ./tests/fixtures/locked-articles.ts
 COPY src ./src
 COPY messages ./messages
 RUN pnpm exec esbuild tools/infra/test-production-foundation.ts --bundle --format=cjs --platform=node --target=node24 --outfile=/runner.cjs

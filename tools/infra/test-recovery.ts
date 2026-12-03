@@ -19,6 +19,7 @@ import { legacyRecordIdMap, migrateLegacyTechPayload } from '../../src/personal/
 import { dailyProtectionProgressSchema } from '../../src/recovery/daily-protection'
 import { parseS3ConnectionConfiguration } from '../../src/storage/contracts'
 import { S3ObjectStorageAdapter } from '../../src/storage/s3-adapter'
+import { seedLockedArticleFixtures } from '../../tests/fixtures/locked-articles'
 import { verifyUnifiedHealth } from '../health/verify-health'
 
 const input = z
@@ -233,6 +234,16 @@ function verifySearchAndPrivacy() {
       .split('\n')
       .at(-1) === '0',
     'Public role can read the frozen legacy weight dataset',
+  )
+  expect(
+    psql(
+      `SET ROLE site_app;
+       SELECT count(*) || ':' || (SELECT count(*) FROM app.documents WHERE title LIKE 'Locked % fixture')
+       FROM app.locked_article_titles WHERE title LIKE 'Locked % fixture'`,
+    )
+      .split('\n')
+      .at(-1) === '2:0',
+    'Restored private articles did not preserve title-only visibility',
   )
 }
 
@@ -496,6 +507,7 @@ async function main() {
       hasHealthCompatiblePreviousRelease: true,
     })
     await seedDevelopmentDatabase(databaseUrl, { includeProjects: false })
+    await seedLockedArticleFixtures(databaseUrl)
     await verifyUnifiedHealth(databaseUrl)
     const extensionVersion = psql("SELECT extversion FROM pg_extension WHERE extname='pgroonga'")
     const backupVersion = docker(['exec', postgresName, 'pgbackrest', 'version']).stdout.trim()

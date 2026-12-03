@@ -21,6 +21,7 @@ import {
   healthDay,
   healthSummarySchema,
   heartPointSchema,
+  type KnownWorkoutType,
   mealTypes,
   shiftDay,
   workoutType,
@@ -334,13 +335,26 @@ const sportIcons = {
   treadmill: Footprints,
   stationary_biking: Bike,
   swimming: Waves,
+  pool_swimming: Waves,
+  open_water_swimming: Waves,
   strength_training: Dumbbell,
+  dumbbell_training: Dumbbell,
+  barbell_training: Dumbbell,
   hiking: Mountain,
+  mountaineering: Mountain,
   elliptical: Activity,
   yoga: PersonStanding,
   rowing: Waves,
-} as const
-const sportNames = Object.keys(sportIcons) as (keyof typeof sportIcons)[]
+  free_training: Activity,
+  jump_rope: Activity,
+  stair_climbing_machine: Footprints,
+  stair_climbing: Footprints,
+  stepper: Footprints,
+  physical_training: Activity,
+  spinning: Bike,
+} satisfies Record<KnownWorkoutType, typeof Activity>
+
+const sportNames = Object.keys(sportIcons) as KnownWorkoutType[]
 
 export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' | 'today'> }) {
   const t = useTranslations('HealthActivity')
@@ -349,11 +363,16 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
   const [kind, setKind] = useState('all')
   const [limit, setLimit] = useState(12)
   const id = useId()
-  const types = [...new Set(summary.workouts.map(workoutType))].sort()
   const sportName = (sport: string) => {
     const key = sportNames.find((name) => name === sport)
-    return key ? t(`sports.${key}`) : t('otherSport', { sport: sport.replaceAll('_', ' ') })
+    return key
+      ? t(`sports.${key}`)
+      : t('otherSport', { sport: sport.replace(/^unknown:/u, '').replaceAll('_', ' ') })
   }
+  const types = [...new Set(summary.workouts.map(workoutType))].map((value) => ({
+    value,
+    label: sportName(value),
+  }))
   const start = shiftDay(summary.today, 1 - range)
   const rows = summary.workouts
     .filter((item) => {
@@ -388,9 +407,9 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
             }}
           >
             <option value="all">{t('allTypes')}</option>
-            {types.map((type) => (
-              <option key={type} value={type}>
-                {sportName(type)}
+            {types.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
           </select>
@@ -687,7 +706,9 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
   const dates = daySpan(summary.today, range)
   const heartDays = new Map(summary.heartRate.map((entry) => [entry.date, entry]))
   const heartDates = dates.filter((date) => heartDays.has(date))
-  const heartDate = heartDates.includes(chosenHeartDate) ? chosenHeartDate : heartDates.at(-1)
+  const yesterday = shiftDay(summary.today, -1)
+  const defaultHeartDate = heartDays.has(yesterday) ? yesterday : heartDates.at(-1)
+  const heartDate = heartDates.includes(chosenHeartDate) ? chosenHeartDate : defaultHeartDate
   const sleeping = new Map(summary.sleep.map((entry) => [entry.date, entry]))
   const steps = new Map(summary.steps.map((entry) => [entry.date, entry]))
   const selectedSleepDate =

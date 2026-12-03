@@ -146,6 +146,14 @@
       "requiresFreshRecoverableBackup": false,
       "reason": "Applies row visibility to public document, translation and search reads and versions public content caches on visibility changes.",
       "recovery": "Retain the policies on Web rollback. Restore a visibility-aware content worker before syncing the new frontmatter field."
+    },
+    {
+      "tag": "0018_locked_article_titles",
+      "changeKind": "expand",
+      "risk": "low",
+      "requiresFreshRecoverableBackup": false,
+      "reason": "Allow the public application role to read only the title projection of locked Blog and Wiki articles.",
+      "recovery": "Retain the additive view during Web rollback. Existing visibility policies continue to protect article bodies and search rows."
     }
   ]
 }

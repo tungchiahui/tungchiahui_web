@@ -196,6 +196,23 @@ export class PublicContentRepository {
     return z.string().regex(/^\d+$/).parse(result.rows[0]?.revision)
   }
 
+  async listLockedTitles(contentType: 'blog' | 'wiki', locale: AppLocale) {
+    const result = await this.#client.database.transaction(async (transaction) => {
+      await transaction.execute(sql`SET LOCAL ROLE site_app`)
+      return transaction.execute(sql`
+        SELECT DISTINCT
+          CASE WHEN ${locale === 'en-us'} THEN coalesce(english_title, title) ELSE title END AS title
+        FROM app.locked_article_titles
+        WHERE content_type = ${contentType}
+        ORDER BY title
+      `)
+    })
+    return z
+      .array(z.object({ title: z.string().min(1) }))
+      .parse(result.rows)
+      .map(({ title }) => title)
+  }
+
   async list(contentType: ContentType, locale: AppLocale) {
     return this.#client.database.transaction(async (transaction) => {
       await transaction.execute(this.role)

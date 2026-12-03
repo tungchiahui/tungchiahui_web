@@ -367,6 +367,8 @@ async function assertArticleVisibility(connectionString: string) {
   try {
     const initial = await publicContent.findByRoute(path, 'zh-cn')
     if (!initial) throw new Error('Public article fixture is unavailable')
+    if ((await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title))
+      throw new Error('The locked-title view included a public article')
     const revision = await publicContent.visibilityRevision()
     if ((await search.refreshDocuments([initial.id])) === 0)
       throw new Error('Public search fixture was not indexed')
@@ -382,10 +384,16 @@ async function assertArticleVisibility(connectionString: string) {
       (await publicContent.list('blog', 'zh-cn')).some((document) => document.id === initial.id) ||
       (await privateContent.findByRoute('/blog/phase-18-compatible', 'zh-cn'))?.id !== initial.id ||
       (await privateContent.findByRoute(path, 'en-us'))?.id !== initial.id ||
+      !(await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title) ||
       (await publicContent.visibilityRevision()) === revision
     )
       throw new Error('Private article failed repository or revision isolation')
     await client.query('SET ROLE site_app')
+    const projection = await client.query('SELECT * FROM app.locked_article_titles LIMIT 0')
+    if (
+      projection.fields.map((field) => field.name).join(',') !== 'content_type,title,english_title'
+    )
+      throw new Error('The public projection exposed more than article titles')
     for (const table of ['document_translations', 'search_documents']) {
       const result = await client.query(`SELECT 1 FROM app.${table} WHERE document_id = $1`, [
         initial.id,
@@ -393,6 +401,14 @@ async function assertArticleVisibility(connectionString: string) {
       if (result.rowCount) throw new Error('Public role can read a private article projection')
     }
     await client.query('RESET ROLE')
+    await client.query('SET ROLE site_content_worker')
+    await client.query(
+      'UPDATE app.documents SET is_deleted = true, deleted_at = now() WHERE id = $1',
+      [initial.id],
+    )
+    await client.query('RESET ROLE')
+    if ((await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title))
+      throw new Error('A deleted private article remained in the title projection')
   } finally {
     await Promise.all([client.end(), publicContent.close(), privateContent.close(), search.close()])
   }

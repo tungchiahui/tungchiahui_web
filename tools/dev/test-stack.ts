@@ -6,6 +6,7 @@ import { healthDay, shiftDay } from '../../src/health/activity-contracts'
 import { HealthActivityRepository } from '../../src/health/activity-repository'
 import { migrateLegacyTechPayload } from '../../src/personal/legacy-migration'
 import { S3ObjectStorageAdapter } from '../../src/storage/s3-adapter'
+import { seedLockedArticleFixtures } from '../../tests/fixtures/locked-articles'
 import { verifyPhase5Ingestion } from '../content/test-ingestion'
 import { verifyPhase10CacheInvalidation, verifyPhase10Search } from '../search/test-search'
 import { runStorageContract } from '../storage/contract'
@@ -357,6 +358,8 @@ async function seedHealthActivity(connectionString: string) {
     for (const [daysAgo, sport, sportCode] of [
       [1, 'biking', 6],
       [2, 'running', 1],
+      [3, null, 15],
+      [4, null, 2],
       [10, 'biking', 6],
     ] as const) {
       const day = shiftDay(today, -daysAgo)
@@ -393,6 +396,7 @@ async function seedHealthActivity(connectionString: string) {
       ],
     })
     const yesterday = shiftDay(today, -1)
+    const todayNoon = Date.parse(`${today}T12:00:00+08:00`) / 1000
     const yesterdayNoon = Date.parse(`${yesterday}T12:00:00+08:00`) / 1000
     const earlierNoon = Date.parse(`${shiftDay(today, -3)}T12:00:00+08:00`) / 1000
     await repository.save({
@@ -400,6 +404,7 @@ async function seedHealthActivity(connectionString: string) {
       at: now.toISOString(),
       partial: false,
       records: [
+        { time: todayNoon, bpm: 80, kind: null },
         { time: yesterdayNoon, bpm: 70, kind: null },
         { time: yesterdayNoon + 60, bpm: 76, kind: null },
         { time: earlierNoon, bpm: 65, kind: null },
@@ -543,6 +548,7 @@ async function run() {
     const firstTranslationJobId = await verifyTranslationJobBoundary(configuration.controlApiUrl)
     await verifyProjectPortfolio(configuration.databaseUrl.toString(), configuration.siteBaseUrl)
     await seedHealthActivity(configuration.databaseUrl.toString())
+    await seedLockedArticleFixtures(configuration.databaseUrl.toString())
     runPlaywright(configuration.siteBaseUrl)
     await verifyPhase9Translation(configuration.databaseUrl.toString(), firstTranslationJobId)
     const memoryContractDatabase = new URL(configuration.databaseUrl)

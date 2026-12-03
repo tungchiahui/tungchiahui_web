@@ -17,7 +17,7 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   await dialog.getByRole('button', { name: '登录', exact: true }).click()
 
   const workouts = page.getByRole('region', { name: '运动记录' })
-  await expect(workouts.getByText('3 场运动')).toBeVisible()
+  await expect(workouts.getByText('5 场运动')).toBeVisible()
   const cookie = (await page.context().cookies()).find((item) => item.name === 'site_session')
   expect(cookie?.httpOnly).toBe(true)
   expect(cookie?.sameSite).toBe('Strict')
@@ -32,7 +32,13 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   await workouts.getByRole('button', { name: '重置筛选' }).click()
   await expect(workouts.getByLabel('运动类型')).toHaveValue('all')
   await expect(workouts.getByLabel('日期范围')).toHaveValue('30')
-  await expect(workouts.getByText('3 场运动')).toBeVisible()
+  await expect(workouts.getByText('5 场运动')).toBeVisible()
+  const workoutType = workouts.getByLabel('运动类型')
+  await workoutType.selectOption({ label: '徒步' })
+  await expect(workouts.getByText('1 场运动')).toBeVisible()
+  await expect(workouts.locator('summary')).toContainText('徒步')
+  await workoutType.selectOption({ label: '健走' })
+  await expect(workouts.locator('summary')).toContainText('健走')
 
   const meals = page.getByRole('region', { name: '饮食记录' })
   await meals.getByText('设置每日固定餐').click()
@@ -91,7 +97,7 @@ test('owner health center filters workouts, records food and holds a 30-day logi
 test.describe('touch health charts', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
-  test('loads the latest recorded heart day and inspects curves with touch and keyboard', async ({
+  test('loads yesterday despite today having samples and inspects curves with touch and keyboard', async ({
     page,
   }) => {
     await page.goto('/health')
@@ -108,9 +114,9 @@ test.describe('touch health charts', () => {
     const availableDates = await heartDate
       .locator('option')
       .evaluateAll((options) => options.map((option) => option.textContent ?? ''))
-    expect(availableDates).toHaveLength(2)
-    const [earlier, latest] = availableDates
-    await expect(heartDate).toHaveValue(latest ?? '')
+    expect(availableDates).toHaveLength(3)
+    const [earlier, yesterday] = availableDates
+    await expect(heartDate).toHaveValue(yesterday ?? '')
     await expect(timeline).toContainText('70–76 bpm')
 
     await curve.tap({ position: { x: 155, y: 60 } })
