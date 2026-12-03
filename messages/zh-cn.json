@@ -819,6 +819,7 @@
     "workoutsTitle": "运动记录",
     "recoveryTitle": "心率与睡眠",
     "chartDate": "查看日期",
+    "chartTime": "查看时刻",
     "range": "日期范围",
     "rangeDays": "近 {days} 天",
     "energy": "每日能量消耗",

@@ -349,7 +349,7 @@ async function verifyOpenRestyAndFailureBoundaries(
   }
 }
 
-async function seedHealthWorkouts(connectionString: string) {
+async function seedHealthActivity(connectionString: string) {
   const now = new Date()
   const today = healthDay(now)
   const repository = new HealthActivityRepository(connectionString)
@@ -387,7 +387,47 @@ async function seedHealthWorkouts(connectionString: string) {
       kind: 'energy',
       at: now.toISOString(),
       partial: false,
-      records: [{ date: today, restingKcal: 1700, activeKcal: 400 }],
+      records: [
+        { date: today, restingKcal: 1700, activeKcal: 400 },
+        { date: shiftDay(today, -1), restingKcal: 1650, activeKcal: 0 },
+      ],
+    })
+    const yesterday = shiftDay(today, -1)
+    const yesterdayNoon = Date.parse(`${yesterday}T12:00:00+08:00`) / 1000
+    const earlierNoon = Date.parse(`${shiftDay(today, -3)}T12:00:00+08:00`) / 1000
+    await repository.save({
+      kind: 'heartRate',
+      at: now.toISOString(),
+      partial: false,
+      records: [
+        { time: yesterdayNoon, bpm: 70, kind: null },
+        { time: yesterdayNoon + 60, bpm: 76, kind: null },
+        { time: earlierNoon, bpm: 65, kind: null },
+      ],
+    })
+    await repository.save({
+      kind: 'sleep',
+      at: now.toISOString(),
+      partial: false,
+      records: [
+        {
+          date: yesterday,
+          asleepMin: 420,
+          deepMin: 90,
+          lightMin: 240,
+          remMin: 90,
+          awakeMin: 15,
+          avgBpm: 60,
+          minBpm: 55,
+          maxBpm: 68,
+          avgSpo2: 98,
+          minSpo2: 96,
+          maxSpo2: 99,
+          invalidBpm: false,
+          invalidSpo2: false,
+          sessions: [],
+        },
+      ],
     })
   } finally {
     await repository.close()
@@ -502,7 +542,7 @@ async function run() {
     await verifyPhase10CacheInvalidation(configuration.siteBaseUrl)
     const firstTranslationJobId = await verifyTranslationJobBoundary(configuration.controlApiUrl)
     await verifyProjectPortfolio(configuration.databaseUrl.toString(), configuration.siteBaseUrl)
-    await seedHealthWorkouts(configuration.databaseUrl.toString())
+    await seedHealthActivity(configuration.databaseUrl.toString())
     runPlaywright(configuration.siteBaseUrl)
     await verifyPhase9Translation(configuration.databaseUrl.toString(), firstTranslationJobId)
     const memoryContractDatabase = new URL(configuration.databaseUrl)

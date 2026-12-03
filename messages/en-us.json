@@ -819,6 +819,7 @@
     "workoutsTitle": "Workouts",
     "recoveryTitle": "Heart rate and sleep",
     "chartDate": "View date",
+    "chartTime": "View time",
     "range": "Date range",
     "rangeDays": "Last {days} days",
     "energy": "Daily energy expenditure",
