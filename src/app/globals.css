@@ -687,8 +687,13 @@
     @apply overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-card to-primary/[.035] shadow-sm transition hover:border-primary/40 open:border-primary/45 open:shadow-md;
   }
 
+  .wiki-document-card > summary,
+  .wiki-document-card > .wiki-locked-header {
+    @apply flex min-h-[4.75rem] items-center justify-between gap-4 p-4 sm:min-h-[5.5rem] sm:p-5;
+  }
+
   .wiki-document-card > summary {
-    @apply flex cursor-pointer list-none items-center justify-between gap-4 p-4 sm:p-5;
+    @apply cursor-pointer list-none;
   }
 
   .wiki-document-card > summary::-webkit-details-marker {
@@ -767,7 +772,7 @@
   }
 
   [data-wiki-document="home"] > summary {
-    @apply gap-3 px-0 py-2.5;
+    @apply min-h-0 sm:min-h-0 gap-3 px-0 py-2.5;
   }
 
   [data-wiki-document="home"] .wiki-document-summary {
@@ -870,7 +875,7 @@
   }
 
   .blog-entry-link {
-    @apply grid gap-2 py-4 transition-colors focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-6 sm:py-5;
+    @apply grid min-h-[7.25rem] gap-2 py-4 transition-colors focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-4 sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-6 sm:py-5;
   }
 
   .blog-entry-date {

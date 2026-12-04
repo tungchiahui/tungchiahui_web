@@ -22,7 +22,8 @@ import { BlogIndex } from '@/components/blog-index'
 import { BookmarkWorkspace } from '@/components/bookmark-workspace'
 import { CareerShell } from '@/components/career-shell'
 import { ContentLink } from '@/components/content-link'
-import { LockedArticleTitles } from '@/components/locked-article-titles'
+import { HomeLockedArticle } from '@/components/home-locked-article'
+import { LockedArticleMark } from '@/components/locked-article-titles'
 import { MoreDirectory } from '@/components/more-directory'
 import { MusicManagement } from '@/components/music-management'
 import { MusicPage } from '@/components/music-page'
@@ -215,9 +216,12 @@ function WikiDocumentCard({
 
 async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) {
   const t = await getTranslations({ locale: context.locale, namespace: 'Web' })
-  const [blogs, wikis] = await Promise.all([
+  const publicContent = getPublicContentRepository()
+  const [blogs, wikis, lockedBlogs, lockedWikis] = await Promise.all([
     listCachedDocuments('blog', context.locale),
     listCachedDocuments('wiki', context.locale),
+    publicContent.listLockedTitles('blog', context.locale),
+    publicContent.listLockedTitles('wiki', context.locale),
   ])
   const wikiGroups = latestWikiDocumentGroups(wikis)
   const trafficLabels = makeTrafficLabels(t)
@@ -336,10 +340,20 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
               <ArrowRight aria-hidden size={15} />
             </Link>
           </div>
-          {blogs.length ? (
+          {blogs.length || lockedBlogs.length ? (
             <ul className="home-latest-items">
               {blogs.slice(0, 5).map((document) => (
                 <CardLink context={context} document={document} key={document.id} />
+              ))}
+              {lockedBlogs.slice(0, 5).map((title) => (
+                <li key={title}>
+                  <HomeLockedArticle
+                    context={context}
+                    type="blog"
+                    title={title}
+                    label={localizeContentText(title, context.locale)}
+                  />
+                </li>
               ))}
             </ul>
           ) : (
@@ -357,7 +371,7 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
               <ArrowRight aria-hidden size={15} />
             </Link>
           </div>
-          {wikiGroups.length ? (
+          {wikiGroups.length || lockedWikis.length ? (
             <div className="home-latest-items">
               {wikiGroups.map((group) => (
                 <WikiDocumentCard
@@ -373,6 +387,16 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
                   trafficLabels={trafficLabels}
                   variant="home"
                 />
+              ))}
+              {lockedWikis.slice(0, 5).map((title) => (
+                <div className="min-w-0 border-b last:border-b-0" key={title}>
+                  <HomeLockedArticle
+                    context={context}
+                    type="wiki"
+                    title={title}
+                    label={localizeContentText(title, context.locale)}
+                  />
+                </div>
               ))}
             </div>
           ) : (
@@ -477,12 +501,21 @@ async function ContentList({
           label={t('filterWiki')}
           submitLabel={t('searchSubmit')}
         />
-        <LockedArticleTitles
-          titles={lockedTitles}
-          heading={t('privateArticleTitles')}
-          hint={t('privateArticleLogin')}
-        />
         <div className="wiki-document-list">
+          {lockedTitles.map((lockedTitle) => (
+            <article className="wiki-document-card" data-locked-article="wiki" key={lockedTitle}>
+              <div className="wiki-locked-header">
+                <h2 className="wiki-document-summary">
+                  <strong>
+                    {lockedTitle}{' '}
+                    <span className="inline-flex align-middle text-muted-foreground">
+                      <LockedArticleMark hint={t('privateArticleLogin')} />
+                    </span>
+                  </strong>
+                </h2>
+              </div>
+            </article>
+          ))}
           {groups.map((group) => (
             <WikiDocumentCard
               context={context}
@@ -499,7 +532,7 @@ async function ContentList({
               trafficLabels={trafficLabels}
             />
           ))}
-          {groups.length === 0 ? (
+          {groups.length === 0 && lockedTitles.length === 0 ? (
             <p className="rounded-xl border p-5 text-muted-foreground">{t('searchEmpty')}</p>
           ) : null}
         </div>

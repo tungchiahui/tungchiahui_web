@@ -3,12 +3,18 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { LogIn, LogOut, UserCircle } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { accountSessionResponseSchema } from '@/control-plane/account-contracts'
 
 const fieldClass =
   'w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary'
+
+const loginRequestEvent = 'site-account-login-request'
+
+export function requestAccountLogin(resume: () => void) {
+  window.dispatchEvent(new CustomEvent(loginRequestEvent, { detail: resume }))
+}
 
 export function AccountButton({
   labels,
@@ -25,6 +31,7 @@ export function AccountButton({
   }
 }) {
   const router = useRouter()
+  const resumeAfterLogin = useRef<(() => void) | undefined>(undefined)
   const [open, setOpen] = useState(false)
   const [account, setAccount] = useState<string | null>(null)
   const [username, setUsername] = useState('')
@@ -52,6 +59,16 @@ export function AccountButton({
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
+  useEffect(() => {
+    const openLogin = (event: Event) => {
+      if (!(event instanceof CustomEvent) || typeof event.detail !== 'function') return
+      resumeAfterLogin.current = event.detail
+      setError('')
+      setOpen(true)
+    }
+    window.addEventListener(loginRequestEvent, openLogin)
+    return () => window.removeEventListener(loginRequestEvent, openLogin)
+  }, [])
   const logout = async () => {
     setPending(true)
     setLogoutError('')
@@ -70,7 +87,13 @@ export function AccountButton({
   }
   return (
     <div className="relative">
-      <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Root
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) resumeAfterLogin.current = undefined
+          setOpen(next)
+        }}
+      >
         {account ? (
           <Button
             aria-label={account}
@@ -112,7 +135,10 @@ export function AccountButton({
                   setOpen(false)
                   setUsername('')
                   setPassword('')
+                  const resume = resumeAfterLogin.current
+                  resumeAfterLogin.current = undefined
                   notify()
+                  resume?.()
                 } catch {
                   setError(labels.failed)
                 } finally {

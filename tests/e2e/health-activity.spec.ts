@@ -31,6 +31,21 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   expect(cookie?.expires).toBeLessThan(Date.now() / 1000 + 31 * 86_400)
   await workouts.getByLabel('运动类型').selectOption('biking')
   await expect(workouts.getByText('2 场运动')).toBeVisible()
+  const trends = workouts.getByRole('region', { name: '运动趋势' })
+  await expect(trends.getByRole('img', { name: '平均速度 (km/h)' })).toBeVisible()
+  await trends.getByRole('button', { name: '训练量' }).click()
+  await expect(trends.getByLabel('每周训练量')).toBeVisible()
+  await trends.getByRole('button', { name: '单次运动' }).click()
+  const workoutsToCompare = trends.getByLabel('查看场次')
+  const otherWorkout = await workoutsToCompare.locator('option').last().getAttribute('value')
+  if (!otherWorkout) throw new Error('Missing workout to compare')
+  await workoutsToCompare.selectOption(otherWorkout)
+  const selectedRecord = workouts.locator('[data-selected="true"]')
+  await expect(selectedRecord).toHaveCount(1)
+  await expect(trends.getByRole('link', { name: '查看运动记录' })).toHaveAttribute(
+    'href',
+    `#${await selectedRecord.getAttribute('id')}`,
+  )
   await workouts.getByLabel('日期范围').selectOption('7')
   await expect(workouts.getByText('1 场运动')).toBeVisible()
   await workouts.locator('summary').click()

@@ -27,10 +27,12 @@ import {
   workoutType,
 } from '@/health/activity-contracts'
 import { healthTimeZone } from '@/health/contracts'
+import { isRunningWorkout, workoutMetrics, workoutPaceLabel } from '@/health/workout-trends'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { type ChartDay, HealthChart, HealthChartPlot, useHealthChartWidth } from './health-charts'
 import { SleepTimeline, SleepTrend } from './health-sleep'
+import { HealthWorkoutTrends } from './health-workout-trends'
 import { fieldClass, panelClass } from './tracker-toolbar'
 
 const endpoint = '/api/ops/health/activity'
@@ -363,6 +365,8 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
   const [range, setRange] = useState(30)
   const [kind, setKind] = useState('all')
   const [limit, setLimit] = useState(12)
+  const [aroundSix, setAroundSix] = useState(false)
+  const [selectedStart, setSelectedStart] = useState<number>()
   const id = useId()
   const sportName = (sport: string) => {
     const key = sportNames.find((name) => name === sport)
@@ -375,14 +379,22 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
     label: sportName(value),
   }))
   const start = shiftDay(summary.today, 1 - range)
+  const running = isRunningWorkout(kind)
   const rows = summary.workouts
     .filter((item) => {
       const date = healthDay(new Date(item.start * 1000))
       return (
-        date >= start && date <= summary.today && (kind === 'all' || workoutType(item) === kind)
+        date >= start &&
+        date <= summary.today &&
+        (kind === 'all' || workoutType(item) === kind) &&
+        (!running ||
+          !aroundSix ||
+          (item.distanceM !== null && item.distanceM >= 5000 && item.distanceM <= 7000))
       )
     })
     .sort((a, b) => b.start - a.start)
+  const selected = rows.find((row) => row.start === selectedStart) ?? rows[0]
+  const recordId = (time: number) => `${id}-workout-${time}`
   const seconds = rows.flatMap((row) => (row.durationSeconds === null ? [] : [row.durationSeconds]))
   return (
     <section className={`${panelClass} health-activity-palette`} aria-label={t('workoutsTitle')}>
@@ -393,6 +405,7 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
           onRange={(value) => {
             setRange(value)
             setLimit(12)
+            setSelectedStart(undefined)
           }}
           options={[7, 30, 90]}
         />
@@ -405,6 +418,7 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
             onChange={(event) => {
               setKind(event.target.value)
               setLimit(12)
+              setSelectedStart(undefined)
             }}
           >
             <option value="all">{t('allTypes')}</option>
@@ -415,6 +429,20 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
             ))}
           </select>
         </label>
+        {running && (
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={aroundSix}
+              onChange={({ currentTarget }) => {
+                setAroundSix(currentTarget.checked)
+                setLimit(12)
+                setSelectedStart(undefined)
+              }}
+            />
+            {t('aroundSixKm')}
+          </label>
+        )}
         {(range !== 30 || kind !== 'all') && (
           <Button
             className="border bg-background px-3 text-foreground"
@@ -422,6 +450,8 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
               setRange(30)
               setKind('all')
               setLimit(12)
+              setAroundSix(false)
+              setSelectedStart(undefined)
             }}
           >
             {t('resetWorkoutFilters')}
@@ -438,6 +468,21 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
           </span>
         )}
       </p>
+      {selected && (
+        <HealthWorkoutTrends
+          rows={rows}
+          start={start}
+          today={summary.today}
+          selectedStart={selected.start}
+          onSelect={(time) => {
+            setSelectedStart(time)
+            setLimit(Math.max(limit, rows.findIndex((row) => row.start === time) + 1))
+          }}
+          recordLink={`#${recordId(selected.start)}`}
+          sportName={sportName}
+          formatDuration={format.duration}
+        />
+      )}
       {rows.length === 0 ? (
         <p className="mt-3 rounded-xl border border-dashed p-4 text-muted-foreground text-sm">
           {t('noMatchingWorkouts')}
@@ -449,6 +494,8 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
             const iconKey = sportNames.find((name) => name === type) ?? 'unknown'
             const Icon = sportIcons[iconKey]
             const timestamp = new Date(row.start * 1000)
+            const metrics = workoutMetrics(row)
+            const run = isRunningWorkout(type)
             const stats = [
               [
                 t('workoutDuration'),
@@ -459,11 +506,30 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
                 row.distanceM === null ? null : format.value(row.distanceM / 1000, 'km'),
               ],
               [t('active'), row.activeKcal === null ? null : format.value(row.activeKcal, 'kcal')],
+              [
+                run ? t('averagePace') : t('averageSpeed'),
+                run && metrics.pace !== null
+                  ? `${workoutPaceLabel(metrics.pace)} /km`
+                  : metrics.speed === null
+                    ? null
+                    : format.value(metrics.speed, 'km/h'),
+              ],
+              [t('averageBpm'), row.avgBpm === null ? null : format.value(row.avgBpm, 'bpm')],
             ] as const
             return (
-              <li key={row.start}>
-                <details className="group overflow-hidden rounded-xl border bg-card text-sm">
-                  <summary className="grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:px-4 [&::-webkit-details-marker]:hidden">
+              <li
+                className="scroll-mt-24"
+                id={recordId(row.start)}
+                key={row.start}
+                data-selected={selectedStart === row.start || undefined}
+              >
+                <details
+                  className={cn(
+                    'group overflow-hidden rounded-xl border bg-card text-sm',
+                    selectedStart === row.start && 'border-primary/45',
+                  )}
+                >
+                  <summary className="grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-3 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2 sm:px-4 [&::-webkit-details-marker]:hidden">
                     <span className="flex size-10 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--health-active)_12%,transparent)] text-(--health-active)">
                       <Icon className="size-5" aria-hidden="true" />
                     </span>
@@ -477,11 +543,11 @@ export function Workouts({ summary }: { summary: Pick<HealthSummary, 'workouts' 
                       </time>
                     </span>
                     <ChevronDown
-                      className="col-start-3 row-start-1 size-4 text-muted-foreground transition-transform group-open:rotate-180 sm:col-start-4"
+                      className="col-start-3 row-start-1 size-4 text-muted-foreground transition-transform group-open:rotate-180"
                       aria-hidden="true"
                     />
                     {stats.some(([, value]) => value !== null) && (
-                      <span className="col-span-full grid grid-cols-3 gap-2 border-t pt-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:border-t-0 sm:pt-0">
+                      <span className="col-span-full grid grid-cols-3 gap-2 border-t pt-2 sm:grid-cols-5">
                         {stats.map(
                           ([label, value]) =>
                             value !== null && (

@@ -8,7 +8,7 @@ import type { PublicDocumentSummary } from '@/server/public-content'
 import { documentDate, documentSummary, trafficPaths } from '@/web/content-compatibility'
 import { type PublicRouteContext, withLocalePrefix } from '@/web/routes'
 import { ContentLink as Link } from './content-link'
-import { LockedArticleTitles } from './locked-article-titles'
+import { LockedArticleMark } from './locked-article-titles'
 import { TrafficMetrics } from './traffic-metrics'
 
 export async function BlogIndex({
@@ -65,11 +65,6 @@ export async function BlogIndex({
           </form>
         </search>
       </header>
-      <LockedArticleTitles
-        titles={lockedTitles}
-        heading={t('privateArticleTitles')}
-        hint={t('privateArticleLogin')}
-      />
       {query ? (
         <div className="blog-query">
           <p>
@@ -80,6 +75,19 @@ export async function BlogIndex({
         </div>
       ) : null}
       <ol className="blog-journal-grid">
+        {lockedTitles.map((title) => (
+          <li className="blog-entry" data-locked-article="blog" key={title}>
+            <div className="blog-entry-link content-center">
+              <div aria-hidden className="hidden sm:block" />
+              <div className="blog-entry-body">
+                <h2>
+                  {title}
+                  <LockedArticleMark hint={t('privateArticleLogin')} />
+                </h2>
+              </div>
+            </div>
+          </li>
+        ))}
         {documents.map((document, index) => {
           const latest = !query && index === 0
           const match = matches.get(`/${context.locale}${document.routePath}`)
@@ -117,7 +125,7 @@ export async function BlogIndex({
           )
         })}
       </ol>
-      {documents.length === 0 ? (
+      {documents.length === 0 && lockedTitles.length === 0 ? (
         <div className="blog-journal-empty">
           <NotebookPen aria-hidden size={32} />
           <p>{query ? t('searchEmpty') : t('emptyContent')}</p>
