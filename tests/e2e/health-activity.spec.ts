@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { healthSnapshotSchema } from '../../src/health/contracts'
 import { healthExportSchema } from '../../src/health/export-contracts'
 import { expect, test } from './fixtures'
 
@@ -106,7 +107,11 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   const path = await exported.path()
   if (!path) throw new Error('Missing complete health export')
   const data = healthExportSchema.parse(JSON.parse(await readFile(path, 'utf8')))
-  expect(data.measurements.length).toBeGreaterThan(0)
+  const snapshotResponse = await page.request.get('/api/ops/health/snapshot')
+  expect(snapshotResponse.ok()).toBe(true)
+  const snapshot = healthSnapshotSchema.parse(await snapshotResponse.json())
+  expect(data.measurements).toEqual(snapshot.measurements)
+  expect(data.planOverrides).toEqual(snapshot.planOverrides)
   expect(data.activity.workouts).toHaveLength(5)
   expect(data.activity.heartRate.map(({ bpm }) => bpm)).toEqual([59, 65, 70, 76, 80])
   expect(data.activity.sleep[0]?.sessions[0]?.stages).toHaveLength(4)
