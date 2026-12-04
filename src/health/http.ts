@@ -7,6 +7,7 @@ import { localeSchema } from '../domain/persistence'
 import { healthDay, mealUpdate, shiftDay } from './activity-contracts'
 import type { HealthActivityRepository } from './activity-repository'
 import { healthExchangeSchema, measurementInputSchema } from './contracts'
+import { readHealthExport } from './export'
 import { ownerHealthPlan } from './owner-plan'
 import { HealthConflict, type HealthRepository, HealthSourceProtected } from './repository'
 
@@ -31,6 +32,8 @@ export function createHealthHttpHandler(
   activity: HealthActivityRepository | null = null,
 ) {
   const limiter = new FixedWindowRateLimiter(120)
+  const exportLimiter = new FixedWindowRateLimiter(3)
+  let exportInProgress = false
   return async (request: IncomingMessage, headers: Headers) => {
     const respond = (status: number, body: unknown) => ({
       status,
@@ -60,6 +63,28 @@ export function createHealthHttpHandler(
         if (day !== null)
           return respond(200, { points: await activity.heartDay(z.iso.date().parse(day)) })
         return respond(200, await activity.summary())
+      }
+
+      if (path === '/api/ops/health/export' && request.method === 'GET') {
+        if (exportInProgress || !exportLimiter.consume(account.id).allowed)
+          return respond(429, { error: 'rate_limit_exceeded' })
+        exportInProgress = true
+        try {
+          const data = await readHealthExport(repository.client, {
+            referenceProfile: configuration.healthReferenceProfile,
+          })
+          return {
+            ...respond(200, data),
+            headers: {
+              'cache-control': 'private, no-store',
+              'content-disposition': `attachment; filename="health-${data.activity.today}.json"`,
+            },
+          }
+        } catch {
+          return respond(503, { error: 'health_unavailable' })
+        } finally {
+          exportInProgress = false
+        }
       }
 
       if (path === '/api/ops/health/snapshot' && request.method === 'GET') {

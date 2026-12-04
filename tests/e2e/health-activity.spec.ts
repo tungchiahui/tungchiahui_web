@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { healthExportSchema } from '../../src/health/export'
 import { expect, test } from './fixtures'
 
 test('owner health center filters workouts, records food and holds a 30-day login', async ({
@@ -9,6 +11,9 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   const visitor = await page.request.get('/api/ops/health/activity')
   expect(visitor.status()).toBe(401)
   expect(visitor.headers()['cache-control']).toContain('no-store')
+  const privateExport = await page.request.get('/api/ops/health/export')
+  expect(privateExport.status()).toBe(401)
+  expect(privateExport.headers()['cache-control']).toBe('private, no-store')
 
   await page.getByRole('button', { name: '登录', exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -92,6 +97,26 @@ test('owner health center filters workouts, records food and holds a 30-day logi
   await mealEditor.getByText('更多操作', { exact: true }).click()
   await mealEditor.getByRole('button', { name: '跳过当天' }).click()
   await expect(meals.getByText('已记录摄入 600 kcal')).toBeVisible()
+
+  await page.getByRole('button', { name: '数据管理', exact: true }).click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: '导出完整健康 JSON', exact: true }).click()
+  const exported = await download
+  expect(exported.suggestedFilename()).toBe(`health-${todayDate}.json`)
+  const path = await exported.path()
+  if (!path) throw new Error('Missing complete health export')
+  const data = healthExportSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+  expect(data.measurements.length).toBeGreaterThan(0)
+  expect(data.activity.workouts).toHaveLength(5)
+  expect(data.activity.heartRate.map(({ bpm }) => bpm)).toEqual([59, 65, 70, 76, 80])
+  expect(data.activity.sleep[0]?.sessions[0]?.stages).toHaveLength(4)
+  expect(data.activity.mealEntries).toContainEqual({ date: todayDate, meal: 'lunch', kcal: 600 })
+  expect(data.activity.mealPresetHistory).toContainEqual({
+    date: todayDate,
+    meal: 'breakfast',
+    kcal: 400,
+  })
+  expect(data.plan.bodyTargets).toBeDefined()
 })
 
 test.describe('touch health charts', () => {
@@ -150,6 +175,20 @@ test.describe('touch health charts', () => {
     const sleep = page.getByRole('region', { name: '每日睡眠时长', exact: true })
     await sleep.getByRole('img', { name: '每日睡眠时长', exact: true }).locator('circle').tap()
     await expect(sleep.getByTestId('health-chart-tooltip')).toContainText(/7.*小时/)
+    const sleepDay = sleep.getByLabel('查看日期')
+    await expect(sleepDay).toHaveValue(yesterday ?? '')
+    await sleep.getByLabel('睡眠图表').selectOption('stages')
+    const stageTrend = sleep.getByRole('img', { name: '睡眠分期', exact: true })
+    await expect(stageTrend.locator('circle')).toHaveCount(4)
+    await expect(sleepDay).toHaveValue(yesterday ?? '')
+    await sleep.getByRole('checkbox', { name: '深睡', exact: true }).uncheck()
+    await expect(stageTrend.locator('circle')).toHaveCount(3)
+    const stages = sleep.getByRole('img', { name: '单次睡眠分期时间轴' })
+    await expect(stages.locator('line > title')).toHaveCount(4)
+    await sleepDay.selectOption(earlier ?? '')
+    await expect(stages).toBeHidden()
+    await sleep.getByLabel('睡眠图表').selectOption('total')
+    await expect(sleepDay).toHaveValue(earlier ?? '')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 })

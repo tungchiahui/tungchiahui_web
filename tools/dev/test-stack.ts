@@ -397,6 +397,8 @@ async function seedHealthActivity(connectionString: string) {
     })
     const yesterday = shiftDay(today, -1)
     const todayNoon = Date.parse(`${today}T12:00:00+08:00`) / 1000
+    const olderNoon = Date.parse(`${shiftDay(today, -100)}T12:00:00+08:00`) / 1000
+    const sleepStart = Date.parse(`${shiftDay(yesterday, -1)}T23:00:00+08:00`) / 1000
     const yesterdayNoon = Date.parse(`${yesterday}T12:00:00+08:00`) / 1000
     const earlierNoon = Date.parse(`${shiftDay(today, -3)}T12:00:00+08:00`) / 1000
     await repository.save({
@@ -408,6 +410,7 @@ async function seedHealthActivity(connectionString: string) {
         { time: yesterdayNoon, bpm: 70, kind: null },
         { time: yesterdayNoon + 60, bpm: 76, kind: null },
         { time: earlierNoon, bpm: 65, kind: null },
+        { time: olderNoon, bpm: 59, kind: null },
       ],
     })
     await repository.save({
@@ -430,7 +433,20 @@ async function seedHealthActivity(connectionString: string) {
           maxSpo2: 99,
           invalidBpm: false,
           invalidSpo2: false,
-          sessions: [],
+          sessions: [
+            {
+              start: sleepStart,
+              end: sleepStart + 26_100,
+              offsetSeconds: 28_800,
+              asleepMin: 420,
+              stages: [
+                { start: sleepStart, end: sleepStart + 5_400, stage: 'deep' },
+                { start: sleepStart + 5_400, end: sleepStart + 19_800, stage: 'light' },
+                { start: sleepStart + 19_800, end: sleepStart + 25_200, stage: 'rem' },
+                { start: sleepStart + 25_200, end: sleepStart + 26_100, stage: 'awake' },
+              ],
+            },
+          ],
         },
       ],
     })

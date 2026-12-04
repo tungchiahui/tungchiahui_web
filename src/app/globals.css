@@ -74,6 +74,9 @@
   --health-deficit: light-dark(var(--color-amber-700), var(--color-amber-400));
   --health-heart: light-dark(var(--color-red-700), var(--color-red-400));
   --health-heart-low: light-dark(var(--color-red-500), var(--color-red-300));
+  --health-awake: light-dark(var(--color-orange-700), var(--color-orange-400));
+  --health-rem: light-dark(var(--color-pink-700), var(--color-pink-400));
+  --health-light-sleep: light-dark(var(--color-blue-700), var(--color-blue-400));
   --health-sleep: light-dark(var(--color-violet-700), var(--color-violet-400));
   --health-steps: light-dark(var(--color-yellow-700), var(--color-yellow-400));
 }

@@ -49,19 +49,22 @@ Retention 基线由 `ops/production/pgbackrest.conf` 固定：保留 2 个 Full�
 已有旧 Key 的当天 Operation 会阻止升级补跑；Persistent 补跑使用实际执行的 Hong Kong 日期。
 安装/启用的现有授权边界不变；不会建立第二个 Timer。
 
-Deploy-agent 顺序执行 Database → Control-state → Assets → Daily Manifest。数据库继续
+Deploy-agent 顺序执行 Database → Control-state → Assets → Health JSON → Daily Manifest。数据库继续
 pgBackRest/check/verify 和 AList/R2 逐对象完整验证。Control-state 继续 age Snapshot 双副本。
-Assets 直接调用现有 Mirror Service，保留 R2-only 对象，无 DELETE。最终 Manifest 写入两端
+Assets 直接调用现有 Mirror Service，保留 R2-only 对象，无 DELETE。健康数据导出使用
+[ADR 0038](../decisions/0038-health-json-export-and-daily-backup.md)，age 密文写入两端
+`backups/health/health-YYYY-MM-DD.json.age`。每日 Manifest 记录该对象的 Key 和完整 SHA-256。
+最终 Manifest 写入两端
 `backups/daily-manifests/<date>.json` 并 GET 校验 SHA-256；当前不自动清理这些小文件。
 
-失败 Operation 的 `result` 保留已完成组件，`phase`/`failedComponent` 指明故障。Assets/Manifest
+失败 Operation 的 `result` 保留已完成组件，`phase`/`failedComponent` 指明故障。Assets、Health JSON 或 Manifest
 失败不会让已 verified 的数据库变成 invalid。再次调用同一天 Scheduler 会重新排队原失败
 Operation；进程中断的 needs-attention 每日任务由 Agent 对同一 Operation 恢复。完成组件复用，
 缺失组件重试；已完成的数据库不再执行 pgBackRest。Primary fresh 而 Offsite failed 时走现有
 Offsite Retry；Primary 失败或写记录前中断，则从本地当天完成的 Label 重新验证/复制。
 
 恢复仍是 AList 优先、R2 fallback、pgBackRest/PITR；Tech V3 随数据库恢复，不增加专用 Handler。
-Drill 验证层级、UUID 完整性、代表性 Task 标题/进度/备注/revision。数据库恢复后先保持 Owner
+Drill 验证层级、UUID 完整性、代表性 Task 标题/进度/备注/revision，以及两端健康 JSON 的解密与结构。数据库恢复后先保持 Owner
 登录关闭并 rotate verifier，再启用登录。独立手动 Asset Backup/Database Backup 命令仍可用于
 诊断和明确重试，不构成另一个定时调度入口。
 

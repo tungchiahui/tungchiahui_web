@@ -62,7 +62,7 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
   expect(edited?.waist).toBe(91.5)
   await page.getByRole('button', { name: '数据管理', exact: true }).click()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: '导出 JSON', exact: true }).click()
+  await page.getByRole('button', { name: '导出身体测量 JSON', exact: true }).click()
   const downloaded = await download
   expect(downloaded.suggestedFilename()).toBe('body-measurements.json')
   const downloadedPath = await downloaded.path()

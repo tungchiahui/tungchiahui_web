@@ -50,4 +50,12 @@ docker image save "tungchiahui-health-sync:$health_sha" -o "tungchiahui-health-s
 
 5. 安装 `ops/health` 下的 service 和 timer 到 systemd，执行 `daemon-reload` 后启用定时器。查看定时器和一次采集的记录数。验证旧地址及其地区化路径跳转、访客接口拒绝、站主能看到全部面板、运动筛选和饮食保存。需要验证生产记餐时使用站主提出的真实值，或先征得同意再创建和清理测试记录。
 
+健康中心的睡眠趋势可在总时长和四条分期小时曲线之间切换。分期图例可以筛选曲线，
+缺测保持断线。选定日期后，每次睡眠使用独立时间轴展示深睡、浅睡、快速眼动和清醒。
+总时长沿用小米已记录的实际睡眠时长。
+
+站主可在「数据管理」下载完整健康 JSON（V2），其中包含已入库的历史数据和当前健康
+计划。「导出身体测量 JSON」提供可预览导入的 V1 身体测量文件。每日保护任务以 age 加密同一
+V2 格式，并验证 AList、R2 双副本。参见 [备份与恢复](backup-and-recovery.md#统一每日-protectionadr-0026)。
+
 暂停采集可停用 `tungchiahui-health-activity-sync.timer`。应用回退沿用现有蓝绿流程，保留私有健康数据表和已记录的餐次。恢复 PostgreSQL 时继续按现有手册处理备份、会话和密码；采集配置保留在规范部署配置，必要时让站主重新授权小米。

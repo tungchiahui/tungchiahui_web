@@ -11,6 +11,7 @@ import {
   executeDatabaseBackup,
   executeOffsiteReplicaRetry,
 } from './engine'
+import { executeHealthBackup } from './health-backup'
 import { recoveryObjectKey } from './object-policy'
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/)
@@ -32,6 +33,7 @@ const controlSchema = z
     sha256: sha,
   })
   .strict()
+const healthSchema = controlSchema
 const assetsSchema = z
   .object({
     status: z.literal('completed'),
@@ -49,7 +51,10 @@ export const dailyProtectionProgressSchema = z
     database: databaseSchema.optional(),
     controlState: controlSchema.optional(),
     assets: assetsSchema.optional(),
-    failedComponent: z.enum(['database', 'controlState', 'assets', 'manifest']).optional(),
+    health: healthSchema.optional(),
+    failedComponent: z
+      .enum(['database', 'controlState', 'assets', 'health', 'manifest'])
+      .optional(),
     manifestKey: z.string().optional(),
     manifestSha256: sha.optional(),
   })
@@ -60,6 +65,11 @@ export type DailyProtectionTarget = Readonly<{
   databaseBackupType: 'full' | 'diff'
   environment: 'production'
 }>
+type ManifestComponents = Required<
+  Pick<DailyProtectionProgress, 'database' | 'controlState' | 'assets'>
+> &
+  Pick<DailyProtectionProgress, 'health'>
+
 export type DailyProtectionServices = Readonly<{
   findExistingDatabase: (
     target: DailyProtectionTarget,
@@ -67,9 +77,13 @@ export type DailyProtectionServices = Readonly<{
   database: (target: DailyProtectionTarget) => Promise<z.infer<typeof databaseSchema>>
   controlState: () => Promise<z.infer<typeof controlSchema>>
   assets: () => Promise<z.infer<typeof assetsSchema>>
+  health: (
+    target: DailyProtectionTarget,
+    verifyLease: () => void,
+  ) => Promise<z.infer<typeof healthSchema>>
   manifest: (
     target: DailyProtectionTarget,
-    result: Required<Pick<DailyProtectionProgress, 'database' | 'controlState' | 'assets'>>,
+    result: ManifestComponents,
   ) => Promise<{ key: string; sha256: string }>
 }>
 
@@ -84,11 +98,16 @@ function hongKongDate(input: string) {
 
 export function createDailyProtectionManifest(
   target: DailyProtectionTarget,
-  result: Required<Pick<DailyProtectionProgress, 'database' | 'controlState' | 'assets'>>,
+  result: ManifestComponents,
   completedAt = new Date(),
 ) {
   const components = z
-    .object({ database: databaseSchema, controlState: controlSchema, assets: assetsSchema })
+    .object({
+      database: databaseSchema,
+      controlState: controlSchema,
+      assets: assetsSchema,
+      health: healthSchema.optional(),
+    })
     .strict()
     .parse(result)
   const key = recoveryObjectKey('daily-manifests/' + z.iso.date().parse(target.date) + '.json')
@@ -101,6 +120,7 @@ export function createDailyProtectionManifest(
       database: components.database,
       controlState: components.controlState,
       assets: components.assets,
+      health: components.health,
       completedAt: completedAt.toISOString(),
     }) + '\n',
   )
@@ -205,6 +225,9 @@ export function createDailyProtectionServices(
         manifestSha256: report.manifestSha256,
       })
     },
+    health(target, verifyLease) {
+      return executeHealthBackup(configuration, target.date, verifyLease)
+    },
     async manifest(target, result) {
       const manifest = createDailyProtectionManifest(target, result)
       const primary = new S3ObjectStorageAdapter(configuration.primary)
@@ -268,12 +291,21 @@ export async function runDailyProtection(
   }
   try {
     beforeComponent()
-    if (!progress.database || !progress.controlState || !progress.assets)
+    const health = progress.health ?? (await services.health(validated, beforeComponent))
+    update({ ...progress, health, failedComponent: undefined })
+  } catch (error: unknown) {
+    update({ ...progress, failedComponent: 'health' })
+    throw error
+  }
+  try {
+    beforeComponent()
+    if (!progress.database || !progress.controlState || !progress.assets || !progress.health)
       throw new Error('Daily protection components are incomplete')
     const manifest = await services.manifest(validated, {
       database: progress.database,
       controlState: progress.controlState,
       assets: progress.assets,
+      health: progress.health,
     })
     update({
       ...progress,

@@ -27,6 +27,11 @@ const controlState = {
   objectKey: 'backups/control-state/one.age',
   sha256: 'b'.repeat(64),
 }
+const health = {
+  status: 'completed' as const,
+  objectKey: 'backups/health/health-2026-09-26.json.age',
+  sha256: 'e'.repeat(64),
+}
 const assets = {
   status: 'completed' as const,
   sourceObjects: 4,
@@ -75,6 +80,7 @@ describe('unified daily protection', () => {
       database: databaseCall,
       controlState: async () => controlState,
       assets: async () => assets,
+      health: async () => health,
       manifest: async () => ({ key: 'key', sha256: 'd'.repeat(64) }),
     }
     await expect(
@@ -98,6 +104,7 @@ describe('unified daily protection', () => {
       .fn()
       .mockRejectedValueOnce(new Error('asset copy unavailable'))
       .mockResolvedValueOnce(assets)
+    const healthCall = vi.fn(async () => health)
     const manifestCall = vi.fn(async () => ({
       key: 'backups/daily-manifests/2026-09-26.json',
       sha256: 'd'.repeat(64),
@@ -107,6 +114,7 @@ describe('unified daily protection', () => {
       database: databaseCall,
       controlState: controlCall,
       assets: assetCall,
+      health: healthCall,
       manifest: manifestCall,
     }
     await expect(
@@ -121,11 +129,13 @@ describe('unified daily protection', () => {
       database,
       controlState,
       assets,
+      health,
       manifestSha256: 'd'.repeat(64),
     })
     expect(databaseCall).toHaveBeenCalledTimes(1)
     expect(controlCall).toHaveBeenCalledTimes(1)
     expect(assetCall).toHaveBeenCalledTimes(2)
+    expect(healthCall).toHaveBeenCalledTimes(1)
     expect(manifestCall).toHaveBeenCalledTimes(1)
   })
 
@@ -136,6 +146,7 @@ describe('unified daily protection', () => {
       database: createDatabase,
       controlState: async () => controlState,
       assets: async () => assets,
+      health: async () => health,
       manifest: async () => ({
         key: 'backups/daily-manifests/2026-09-26.json',
         sha256: 'd'.repeat(64),
@@ -149,7 +160,7 @@ describe('unified daily protection', () => {
   it('makes a small integrity-checkable manifest without secrets or object bodies', () => {
     const manifest = createDailyProtectionManifest(
       target,
-      { database, controlState, assets },
+      { database, controlState, assets, health },
       new Date('2026-09-26T05:00:00.000Z'),
     )
     expect(manifest.key).toBe('backups/daily-manifests/2026-09-26.json')
@@ -163,6 +174,7 @@ describe('unified daily protection', () => {
       database,
       controlState,
       assets,
+      health,
     })
     expect(new TextDecoder().decode(manifest.body)).not.toMatch(
       /secret|password|connectionString|cookie/i,

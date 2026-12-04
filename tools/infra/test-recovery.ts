@@ -2,11 +2,13 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, chownSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { buffer } from 'node:stream/consumers'
 
 import { z } from 'zod'
 import { initializeControlState } from '../../src/control-plane/control-state'
 import { runPostgresMigrations } from '../../src/database/migrate'
 import { seedDevelopmentDatabase } from '../../src/database/seed'
+import { healthExportSchema } from '../../src/health/export'
 import {
   commitHostGeneration,
   initializeHostReleaseState,
@@ -399,6 +401,53 @@ function runRecovery(
   return JSON.parse(lines.at(-1) ?? '{}') as unknown
 }
 
+async function verifyHealthBackup(
+  backupPort: number,
+  health: NonNullable<z.infer<typeof dailyProtectionProgressSchema>['health']>,
+) {
+  const replicas = [
+    {
+      bucket: 'phase13-primary',
+      accessKeyId: 'backup-only-access',
+      secretAccessKey: 'backup-only-secret',
+    },
+    {
+      bucket: 'phase13-offsite',
+      accessKeyId: 'offsite-backup-only-access',
+      secretAccessKey: 'offsite-backup-only-secret',
+    },
+  ]
+  for (const replica of replicas) {
+    const storage = new S3ObjectStorageAdapter(
+      parseS3ConnectionConfiguration({
+        ...replica,
+        endpoint: `http://127.0.0.1:${String(backupPort)}`,
+        forcePathStyle: true,
+        region: 'us-east-1',
+      }),
+    )
+    try {
+      const ciphertext = await buffer((await storage.getObject(health.objectKey)).body)
+      expect(
+        createHash('sha256').update(ciphertext).digest('hex') === health.sha256,
+        'Health backup ciphertext differs from its recorded digest',
+      )
+      const plaintext = spawnSync('age', ['--decrypt', '--identity', ageIdentityPath], {
+        input: ciphertext,
+        encoding: 'utf8',
+      })
+      expect(plaintext.status === 0, 'Health backup could not be decrypted')
+      const data = healthExportSchema.parse(JSON.parse(plaintext.stdout) as unknown)
+      expect(
+        data.measurements.length > 0 && data.plan.bodyTargets !== undefined,
+        'Decrypted health backup is missing measurements or targets',
+      )
+    } finally {
+      storage.destroy()
+    }
+  }
+}
+
 async function removeOffsiteBackupGeneration(backupPort: number, generation: string) {
   const storage = new S3ObjectStorageAdapter(
     parseS3ConnectionConfiguration({
@@ -625,16 +674,21 @@ async function main() {
       'Daily protection created a duplicate database backup',
     )
     expect(
-      Boolean(daily.controlState && daily.assets && daily.manifestSha256),
+      daily.controlState !== undefined &&
+        daily.assets !== undefined &&
+        daily.health !== undefined &&
+        daily.manifestSha256 !== undefined,
       'Daily protection did not verify all components',
     )
+    await verifyHealthBackup(backupPort, daily.health)
     const dailyReplay = dailyProtectionProgressSchema.parse(
       runRecovery(backupPort, 'daily-protection', JSON.stringify({ ...dailyInput, prior: daily })),
     )
     expect(
       dailyReplay.database?.backupId === daily.database?.backupId &&
         dailyReplay.assets?.manifestKey === daily.assets?.manifestKey &&
-        dailyReplay.controlState?.objectKey === daily.controlState?.objectKey,
+        dailyReplay.controlState?.objectKey === daily.controlState?.objectKey &&
+        dailyReplay.health?.sha256 === daily.health.sha256,
       'Daily protection replay repeated a completed component',
     )
     psql("INSERT INTO app.recovery_fixture VALUES ('incremental-later'); SELECT pg_switch_wal();")

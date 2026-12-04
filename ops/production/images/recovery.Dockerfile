@@ -16,6 +16,7 @@ COPY tools/production ./tools/production
 COPY ops/production ./ops/production
 COPY drizzle/migration-policy.json ./drizzle/migration-policy.json
 COPY drizzle/meta/_journal.json ./drizzle/meta/_journal.json
+COPY messages ./messages
 COPY src ./src
 COPY tsconfig.json ./
 RUN mkdir -p /workspace/dist \

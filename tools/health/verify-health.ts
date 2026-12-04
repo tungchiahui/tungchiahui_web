@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { sql } from 'drizzle-orm'
 import { emptyMetrics, healthExchangeSchema } from '../../src/health/contracts'
+import { healthExportSchema } from '../../src/health/export'
 import { createHealthHttpHandler } from '../../src/health/http'
 import {
   HealthConflict,
@@ -171,6 +172,17 @@ export async function verifyUnifiedHealth(databaseUrl: string) {
       )
       assert.equal(response.status, role === 'owner' ? 200 : role === 'user' ? 403 : 401)
       assert.equal(response.headers['cache-control'], 'private, no-store')
+      const exported = await handler(
+        request('GET', '/api/ops/health/export'),
+        new Headers({ cookie: `site_session=${'a'.repeat(64)}` }),
+      )
+      assert.equal(exported.status, response.status)
+      assert.equal(exported.headers['cache-control'], 'private, no-store')
+      if (role === 'owner') {
+        const full = healthExportSchema.parse(exported.body)
+        assert(full.measurements.some((measurement) => measurement.id === auto.id))
+        assert(full.plan.bodyTargets)
+      }
       if (role === 'owner')
         assert.equal(
           (

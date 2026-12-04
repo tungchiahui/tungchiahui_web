@@ -166,11 +166,13 @@ async function executeClaimedRecovery() {
                 ? `${progress.failedComponent}-failed`
                 : progress.manifestKey
                   ? 'manifest-verified'
-                  : progress.assets
-                    ? 'assets-verified'
-                    : progress.controlState
-                      ? 'control-state-verified'
-                      : 'database-verified',
+                  : progress.health
+                    ? 'health-verified'
+                    : progress.assets
+                      ? 'assets-verified'
+                      : progress.controlState
+                        ? 'control-state-verified'
+                        : 'database-verified',
               progress,
             )
           },

@@ -45,6 +45,25 @@ function rowValues(row: Measurement) {
   }
 }
 
+export async function readHealthSnapshot(tx: Transaction) {
+  const rows = await tx
+    .select()
+    .from(bodyMeasurements)
+    .orderBy(desc(bodyMeasurements.measuredAt), desc(bodyMeasurements.id))
+  const plans = await tx.select().from(healthPlanOverrides).orderBy(healthPlanOverrides.date)
+  const state = (await tx.select().from(healthState).where(eq(healthState.id, 'owner')))[0]
+  return healthSnapshotSchema.parse({
+    measurements: rows.map(present),
+    planOverrides: plans,
+    revision: state?.revision ?? 0,
+    sync: {
+      lastSuccessAt: state?.lastSuccessAt?.toISOString() ?? null,
+      sourceUpdatedAt: state?.sourceUpdatedAt?.toISOString() ?? null,
+      lastError: state?.lastError ?? null,
+    },
+  })
+}
+
 export class HealthRepository {
   readonly client: ReturnType<typeof createDatabaseClient>
   constructor(
@@ -68,25 +87,8 @@ export class HealthRepository {
       return work(tx)
     })
   }
-  async snapshot() {
-    return this.transaction(async (tx) => {
-      const rows = await tx
-        .select()
-        .from(bodyMeasurements)
-        .orderBy(desc(bodyMeasurements.measuredAt), desc(bodyMeasurements.id))
-      const plans = await tx.select().from(healthPlanOverrides).orderBy(healthPlanOverrides.date)
-      const state = (await tx.select().from(healthState).where(eq(healthState.id, 'owner')))[0]
-      return healthSnapshotSchema.parse({
-        measurements: rows.map(present),
-        planOverrides: plans,
-        revision: state?.revision ?? 0,
-        sync: {
-          lastSuccessAt: state?.lastSuccessAt?.toISOString() ?? null,
-          sourceUpdatedAt: state?.sourceUpdatedAt?.toISOString() ?? null,
-          lastError: state?.lastError ?? null,
-        },
-      })
-    })
+  snapshot() {
+    return this.transaction(readHealthSnapshot)
   }
   async save(
     id: string | null,

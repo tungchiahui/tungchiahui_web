@@ -30,6 +30,7 @@ import { healthTimeZone } from '@/health/contracts'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { type ChartDay, HealthChart, HealthChartPlot, useHealthChartWidth } from './health-charts'
+import { SleepTimeline, SleepTrend } from './health-sleep'
 import { fieldClass, panelClass } from './tracker-toolbar'
 
 const endpoint = '/api/ops/health/activity'
@@ -788,17 +789,12 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
       </section>
       <section className="mt-6 border-t pt-4" aria-label={t('sleep')}>
         <h4 className="font-medium">{t('sleep')}</h4>
-        <HealthChart
-          label={t('sleep')}
-          days={dates.map((date) => {
-            const minutes = sleeping.get(date)?.asleepMin
-            return { date, values: [minutes == null ? null : minutes / 60] }
-          })}
-          series={[{ label: t('sleep'), color: sleepColor }]}
-          unit={t('hourUnit')}
-          axis="hours"
-          formatValue={(hours) => format.duration(Math.round(hours * 3600))}
-          selection={{ date: selectedSleepDate, onChange: setSleepDate }}
+        <SleepTrend
+          dates={dates}
+          sleeping={sleeping}
+          date={selectedSleepDate}
+          onDate={setSleepDate}
+          duration={format.duration}
         />
         {sleep && (
           <div className="mt-3 space-y-3 text-sm">
@@ -841,25 +837,26 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
               ))}
             </dl>
             {sleep.sessions.map((session) => (
-              <details className="border-t pt-2" key={session.start}>
-                <summary className="cursor-pointer">
-                  {format.when(new Date(session.start * 1000), 'short')} –{' '}
-                  {format.when(new Date(session.end * 1000), 'short')} ·{' '}
-                  {format.duration(session.asleepMin === null ? null : session.asleepMin * 60)}
-                </summary>
-                {session.stages.length === 0 ? (
-                  <p className="mt-2 text-muted-foreground">{t('noStages')}</p>
-                ) : (
-                  <ol className="mt-2 space-y-1 pl-4">
-                    {session.stages.map((stage) => (
-                      <li key={`${stage.start}-${stage.end}`}>
-                        {format.clock(stage.start)} – {format.clock(stage.end)} ·{' '}
-                        {t(`stages.${stage.stage}`)}
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </details>
+              <div className="border-t pt-2" key={session.start}>
+                <SleepTimeline session={session} />
+                <details className="mt-2">
+                  <summary className="cursor-pointer">
+                    {format.when(new Date(session.start * 1000), 'short')} –{' '}
+                    {format.when(new Date(session.end * 1000), 'short')} ·{' '}
+                    {format.duration(session.asleepMin === null ? null : session.asleepMin * 60)}
+                  </summary>
+                  {session.stages.length > 0 && (
+                    <ol className="mt-2 space-y-1 pl-4">
+                      {session.stages.map((stage) => (
+                        <li key={`${stage.start}-${stage.end}`}>
+                          {format.clock(stage.start)} – {format.clock(stage.end)} ·{' '}
+                          {t(`stages.${stage.stage}`)}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </details>
+              </div>
             ))}
           </div>
         )}

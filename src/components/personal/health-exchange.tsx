@@ -24,6 +24,8 @@ export function HealthExchangePanel({
   setOpen: (open: boolean) => void
 }) {
   const t = useTranslations('Health')
+  const [exporting, setExporting] = useState(false)
+  const [exportFailed, setExportFailed] = useState(false)
   const generation = useRef(0)
   const [pending, setPending] = useState<{
     file: HealthExchange
@@ -39,8 +41,34 @@ export function HealthExchangePanel({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="cursor-pointer font-semibold text-lg">{t('exchange')}</summary>
-      <p className="text-muted-foreground text-sm">{t('exchangeHelp')}</p>
+      <p className="text-muted-foreground text-sm">
+        {t('exportAllHelp')} {t('exchangeHelp')}
+      </p>
       <div className="flex flex-wrap items-center gap-3">
+        <Button
+          disabled={exporting}
+          onClick={async () => {
+            setExporting(true)
+            setExportFailed(false)
+            try {
+              const response = await fetch('/api/ops/health/export', {
+                cache: 'no-store',
+                signal: AbortSignal.timeout(120_000),
+              })
+              if (!response.ok) throw new Error('health_export_failed')
+              const filename = response.headers
+                .get('content-disposition')
+                ?.match(/filename="(health-\d{4}-\d{2}-\d{2}\.json)"/)?.[1]
+              downloadFile(await response.text(), filename ?? 'health.json', 'application/json')
+            } catch {
+              setExportFailed(true)
+            } finally {
+              setExporting(false)
+            }
+          }}
+        >
+          {t(exporting ? 'exportingAll' : 'exportAll')}
+        </Button>
         <Button
           onClick={() =>
             downloadFile(
@@ -121,6 +149,11 @@ export function HealthExchangePanel({
             </Button>
           </div>
         </div>
+      )}
+      {exportFailed && (
+        <p role="alert" className="text-destructive">
+          {t('exportAllFailed')}
+        </p>
       )}
       {exchangeError && (
         <p role="alert" className="text-destructive">
