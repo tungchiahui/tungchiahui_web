@@ -15,6 +15,7 @@ import { fieldClass } from './tracker-toolbar'
 type Point = ReturnType<typeof workoutMetrics> & { workout: Workout }
 type Metric = {
   label: string
+  unit: string
   color: string
   value: (point: Point) => number | null
   format: (value: number) => string
@@ -33,6 +34,7 @@ function WorkoutPlot({
   width,
   x,
   current,
+  tooltipTitle,
   inspect,
   choose,
 }: {
@@ -40,11 +42,14 @@ function WorkoutPlot({
   points: readonly Point[]
   width: number
   x: (time: number) => number
-  current: number
+  current: Point
+  tooltipTitle: string | undefined
   inspect: (time: number | undefined) => void
   choose: (time: number) => void
 }) {
   const t = useTranslations('HealthActivity')
+  const currentStart = current.workout.start
+  const currentValue = metric.value(current)
   const values = points.map(metric.value)
   const measured = values.filter((value) => value !== null)
   const low = Math.min(...measured)
@@ -73,7 +78,7 @@ function WorkoutPlot({
         Math.abs(x(workout.start) - target) < Math.abs(x(nearest) - target)
           ? workout.start
           : nearest,
-      current,
+      currentStart,
     )
 
   return (
@@ -87,7 +92,23 @@ function WorkoutPlot({
           inspect={(target) => inspect(closest(target))}
           clear={() => inspect(undefined)}
           commit={(target) => choose(closest(target))}
-          tooltip={null}
+          tooltip={
+            tooltipTitle
+              ? {
+                  x: x(currentStart),
+                  content: (
+                    <>
+                      <p className="font-semibold">{tooltipTitle}</p>
+                      <p className="mt-1 font-medium tabular-nums">
+                        {currentValue === null
+                          ? t('missing')
+                          : `${metric.format(currentValue)} ${metric.unit}`}
+                      </p>
+                    </>
+                  ),
+                }
+              : null
+          }
         >
           {ticks.map((value) => (
             <g key={value}>
@@ -110,8 +131,8 @@ function WorkoutPlot({
             </g>
           ))}
           <line
-            x1={x(current)}
-            x2={x(current)}
+            x1={x(currentStart)}
+            x2={x(currentStart)}
             y1={top}
             y2={bottom}
             stroke="currentColor"
@@ -135,7 +156,7 @@ function WorkoutPlot({
                 key={workout.start}
                 cx={x(workout.start)}
                 cy={y(value)}
-                r={workout.start === current ? 5 : points.length > 40 ? 2 : 3}
+                r={workout.start === currentStart ? 5 : points.length > 40 ? 2 : 3}
                 fill={metric.color}
               />
             )
@@ -176,11 +197,11 @@ export function HealthWorkoutTrends({
   const [perKm, setPerKm] = useState(false)
   const [heart, setHeart] = useState(false)
   const [volumeMetric, setVolumeMetric] = useState<'duration' | 'distance' | 'count'>('duration')
-  const [inspected, setInspected] = useState<number>()
+  const [inspection, setInspection] = useState<{ start: number; label: string }>()
   const points = rows.toReversed().map((workout) => ({ workout, ...workoutMetrics(workout) }))
-  const current =
-    points.find(({ workout }) => workout.start === (inspected ?? selectedStart)) ?? points.at(-1)
+  const current = points.find(({ workout }) => workout.start === selectedStart) ?? points.at(-1)
   if (!current) return null
+  const inspected = points.find(({ workout }) => workout.start === inspection?.start)
 
   const number = (value: number) => format.number(value, { maximumFractionDigits: 1 })
   const withUnit = (value: number | null, unit: string) =>
@@ -204,6 +225,7 @@ export function HealthWorkoutTrends({
   const rate: Metric = showPace
     ? {
         label: t('averagePace'),
+        unit: t('paceUnit'),
         value: (point) => point.pace,
         format: workoutPaceLabel,
         color: 'var(--health-total)',
@@ -211,21 +233,24 @@ export function HealthWorkoutTrends({
       }
     : {
         label: t('averageSpeed'),
+        unit: 'km/h',
         value: (point) => point.speed,
         format: number,
         color: 'var(--health-total)',
         pointsOnly: kinds.size > 1,
       }
   const metrics: Metric[] = [
-    { ...rate, label: `${rate.label} (${showPace ? t('paceUnit') : 'km/h'})` },
+    { ...rate, label: `${rate.label} (${rate.unit})` },
     {
       label: `${t('workoutDistance')} (km)`,
+      unit: 'km',
       value: (point) => point.distance,
       format: number,
       color: 'var(--health-intake)',
     },
     {
       label: showPerKm ? t('energyPerKm') : `${t('active')} (kcal)`,
+      unit: showPerKm ? 'kcal/km' : 'kcal',
       value: showPerKm ? (point) => point.energyPerKm : (point) => point.workout.activeKcal,
       format: number,
       color: 'var(--health-active)',
@@ -234,6 +259,7 @@ export function HealthWorkoutTrends({
   if (heart)
     metrics.push({
       label: `${t('averageBpm')} (bpm)`,
+      unit: 'bpm',
       value: (point) => point.workout.avgBpm,
       format: number,
       color: 'var(--health-heart)',
@@ -263,7 +289,7 @@ export function HealthWorkoutTrends({
   if (showPerKm)
     summary.push({ label: t('energyPerKm'), value: withUnit(current.energyPerKm, 'kcal/km') })
   const choose = (time: number) => {
-    setInspected(undefined)
+    setInspection(undefined)
     onSelect(time)
   }
   const label = {
@@ -294,7 +320,10 @@ export function HealthWorkoutTrends({
           <Button
             className="h-9 border-transparent bg-transparent px-3 text-foreground hover:bg-muted aria-pressed:bg-muted"
             aria-pressed={mode === 'volume'}
-            onClick={() => setMode('volume')}
+            onClick={() => {
+              setInspection(undefined)
+              setMode('volume')
+            }}
           >
             {t('trainingVolume')}
           </Button>
@@ -340,9 +369,16 @@ export function HealthWorkoutTrends({
                 points={points}
                 width={chartWidth}
                 x={x}
-                current={selected.start}
-                inspect={setInspected}
-                choose={choose}
+                current={inspected ?? current}
+                tooltipTitle={
+                  inspected && inspection?.label === metric.label
+                    ? `${sportName(workoutType(inspected.workout))} · ${when(inspected.workout.start)}`
+                    : undefined
+                }
+                inspect={(start) =>
+                  setInspection(start === undefined ? undefined : { start, label: metric.label })
+                }
+                choose={onSelect}
               />
             ))}
           </div>

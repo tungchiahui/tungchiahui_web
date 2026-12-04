@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { NextIntlClientProvider } from 'next-intl'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import messages from '../../messages/en-us.json'
 import { Workouts } from '../../src/components/personal/health-activity'
 import type { Workout } from '../../src/health/activity-contracts'
@@ -44,6 +44,17 @@ it('keeps same-day workouts separate and links selection and the 5–7 km filter
   expect(dots).toHaveLength(2)
   expect(dots[0]?.getAttribute('cx')).not.toBe(dots[1]?.getAttribute('cx'))
   expect(dots[0]?.getAttribute('cy')).not.toBe(dots[1]?.getAttribute('cy'))
+
+  const pacePlot = pace.parentElement
+  if (!pacePlot) throw new Error('Missing pace plot')
+  vi.spyOn(pacePlot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 730, 82))
+  fireEvent.pointerMove(pace, { clientX: 62, pointerType: 'mouse' })
+  const tooltip = screen.getByTestId('health-chart-tooltip')
+  expect(tooltip).toHaveTextContent('7′00″ min/km')
+  expect(tooltip).toHaveTextContent('8:00 AM')
+  expect(screen.getByLabelText('Select workout')).toHaveValue(String(late.start))
+  fireEvent.pointerOut(pace, { pointerType: 'mouse' })
+  expect(screen.queryByTestId('health-chart-tooltip')).not.toBeInTheDocument()
 
   fireEvent.change(screen.getByLabelText('Select workout'), {
     target: { value: String(early.start) },
