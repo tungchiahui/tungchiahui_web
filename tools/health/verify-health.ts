@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { sql } from 'drizzle-orm'
 import { emptyMetrics, healthExchangeSchema } from '../../src/health/contracts'
-import { healthExportSchema } from '../../src/health/export'
+import { healthExportSchema } from '../../src/health/export-contracts'
 import { createHealthHttpHandler } from '../../src/health/http'
 import {
   HealthConflict,

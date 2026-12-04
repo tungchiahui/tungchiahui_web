@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { initializeControlState } from '../../src/control-plane/control-state'
 import { runPostgresMigrations } from '../../src/database/migrate'
 import { seedDevelopmentDatabase } from '../../src/database/seed'
-import { healthExportSchema } from '../../src/health/export'
+import { healthExportSchema } from '../../src/health/export-contracts'
 import {
   commitHostGeneration,
   initializeHostReleaseState,

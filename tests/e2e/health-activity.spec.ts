@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { healthExportSchema } from '../../src/health/export'
+import { healthExportSchema } from '../../src/health/export-contracts'
 import { expect, test } from './fixtures'
 
 test('owner health center filters workouts, records food and holds a 30-day login', async ({
