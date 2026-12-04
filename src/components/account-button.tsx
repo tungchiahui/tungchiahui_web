@@ -46,7 +46,6 @@ export function AccountButton({
       // Same-tab listeners must still update when browser storage is unavailable.
     }
     window.dispatchEvent(new Event('personal-auth-change'))
-    router.refresh()
   }
   useEffect(() => {
     const controller = new AbortController()
@@ -79,6 +78,7 @@ export function AccountButton({
       if (data.authenticated) throw new Error('session_not_revoked')
       setAccount(null)
       notify()
+      router.refresh()
     } catch {
       setLogoutError(labels.logoutFailed)
     } finally {
@@ -131,14 +131,16 @@ export function AccountButton({
                   if (!response.ok) throw new Error('login_failed')
                   const data = accountSessionResponseSchema.parse(await response.json())
                   if (!data.authenticated) throw new Error('session_not_created')
+                  const resume = resumeAfterLogin.current
+                  resumeAfterLogin.current = undefined
                   setAccount(data.account.username)
                   setOpen(false)
                   setUsername('')
                   setPassword('')
-                  const resume = resumeAfterLogin.current
-                  resumeAfterLogin.current = undefined
                   notify()
-                  resume?.()
+                  // The private article navigation will load the signed-in page.
+                  if (resume) resume()
+                  else router.refresh()
                 } catch {
                   setError(labels.failed)
                 } finally {

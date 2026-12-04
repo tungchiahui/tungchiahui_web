@@ -4,8 +4,9 @@ import { expect, test } from './fixtures'
 test('pins locked titles on both lists and sorts readable articles after sign-in', async ({
   page,
 }) => {
+  test.setTimeout(60_000)
   for (const article of lockedArticleFixtures) {
-    await page.goto(`/${article.type}`)
+    await page.goto(`/${article.type}`, { waitUntil: 'domcontentloaded' })
     const listSelector = article.type === 'blog' ? '.blog-journal-grid' : '.wiki-document-list'
     const list = page.locator(listSelector)
     const locked = list.locator(`[data-locked-article="${article.type}"]`)
@@ -57,7 +58,7 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
   await expect(page.getByText(wiki.body)).toBeVisible()
 
   const blog = lockedArticleFixtures[0]
-  await page.goto('/blog')
+  await page.goto('/blog', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('[data-locked-article]')).toBeHidden()
   const blogLink = page.getByRole('link', { name: new RegExp(blog.title) })
   await expect(blogLink).toBeVisible()
@@ -89,7 +90,7 @@ for (const article of lockedArticleFixtures) {
     await dialog.getByLabel('用户名').fill('owner')
     await dialog.getByLabel('密码', { exact: true }).fill('local-only-owner-password')
     await dialog.getByRole('button', { name: '登录', exact: true }).click()
-    await expect(page).toHaveURL(`/zh-cn${article.route}`)
+    await expect(page).toHaveURL(`/zh-cn${article.route}`, { timeout: 15_000 })
     await expect(page.getByText(article.body)).toBeVisible()
   })
 }

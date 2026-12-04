@@ -67,6 +67,7 @@ it('opens the shared sign-in dialog then continues to the localized private arti
   fireEvent.change(dialog.getByLabelText(labels.password), { target: { value: 'test-password' } })
   fireEvent.click(dialog.getByRole('button', { name: labels.submit }))
   await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith(`/en-us${articlePath}`))
+  expect(router.refresh).not.toHaveBeenCalled()
 })
 
 it('lets signed-in readers choose from the index when titles are identical', async () => {

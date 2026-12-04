@@ -4,7 +4,7 @@ test('long chapter numbers keep their own width and a visible title gap on narro
   page,
 }) => {
   await page.goto('/wiki')
-  const card = page.locator('.wiki-document-card').first()
+  const card = page.locator('details[data-wiki-document="index"]').first()
   if ((await card.getAttribute('open')) === null) await card.locator('summary').click()
   const link = card.locator('.wiki-document-chapters a').first()
   await expect(link).toBeVisible()
