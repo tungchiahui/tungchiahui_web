@@ -38,7 +38,9 @@ Phase 11 的真实 AList 证据验证了 PUT/GET/HEAD/List/Overwrite/Metadata �
 
 ADR 0018 定义两套远程存储连接：`ASSET_S3_*`/AList Primary `BACKUP_S3_*` 在 Production 指向同一 AList Bucket/Pair，Recovery Engine 只写固定 `backups/`；`BACKUP_OFFSITE_S3_*` 指向独立 R2。ADR 0019 进一步规定 Primary-first 顺序、每日调度和 Off-site-only Retry。Parser 拒绝 AList/R2 Credential 复用和 Production HTTP Endpoint。Local Repository 不是唯一恢复副本；Restore 优先从完整读回验证的 AList Generation 重建，失败时回退同一 R2 Generation。Adapter、CLI 与 Domain Type 不绑定 Provider。
 
-AList v3 的 `ListObjectsV2` 可能为查询的 Repository Prefix 返回重复的同名虚拟目录标记。Replica Verification 只去重并忽略精确等于 `.../repository/` 的该 Prefix Marker；随后仍要求远端 Key Set 与 Manifest 文件集合精确相等，并逐对象读回验证 SHA-256。任何嵌套目录标记、未知对象、缺失对象或内容差异仍会 Fail Closed，不能以 Provider 兼容为由跳过。
+AList v3 的 `ListObjectsV2` 可能为当前查询目录返回同名的虚拟目录标记。逐目录列举只跳过精确等于查询 Prefix、没有对象时间或 ETag 的零字节条目，并要求 `HeadObject` 确认该对象不存在。Replica Verification 仍兼容旧清单中精确等于 `.../repository/` 的外层 Prefix Marker，并要求远端 Key Set 与 Manifest 文件集合精确相等、逐对象读回 SHA-256 一致。实际存在的嵌套标记、未知对象、缺失对象或内容差异均会使核验失败。
+
+对象清单使用 `ListObjectsV2` 的分隔符逐目录分页，并限制并发。AList 在递归请求中会先遍历整个子树再分页，较大的备份目录可能在返回第一页前触发网关超时。逐目录请求仍收集完整 Key Set；分页停滞直接使任务失败，避免使用不完整的核验或清理清单。
 
 Retention 基线由 `ops/production/pgbackrest.conf` 固定：保留 2 个 Full、Differential Retention Count 4，以及对应 2 个 Full 范围内的 WAL。pgBackRest 在每次成功 Backup 后自动执行 Expire；没有独立的每日本地清理 Timer。Production Timer 安装后仍默认关闭，Owner 明确启用才会每天 03:05 Asia/Hong_Kong 创建幂等 Operation：周日 Full、其余日期 Differential。每次 Backup 后执行 pgBackRest `check` + `verify`，再按 AList Primary -> R2 Mirror 顺序验证副本。
 
@@ -106,6 +108,7 @@ Plan 固定 Evaluation Time，并以 SHA-256 绑定完整清单；Execute 会重
 Control-state，Digest 不一致即拒绝。两端 Generation 为空后只把 SQLite Recovery Record 标记为
 Retired，保留原始测量与 Audit。每周日 06:30 Asia/Hong_Kong Timer 在 Full Backup Window 之后通过
 同一 SQLite/Deploy-agent Engine 依次 Plan/Execute，不在 Backup 成功路径内传播删除。
+同一周的重跑复用原 Plan 和评估时间。清理失败会保留 Operation 结果并退出，供操作员核对后重试。
 
 `backup status` 从 host-local Control-state SQLite 读取 Backup ID/Type、WAL Max、Measured Bytes/Seconds、Manifest Hash 和两端 Replica Freshness，因此 Production PostgreSQL Down 时仍可查询。
 

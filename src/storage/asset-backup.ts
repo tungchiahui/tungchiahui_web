@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import type { ObjectStorage, ReadOnlyObjectStorage, StorageObject } from './contracts'
 import { StorageObjectNotFoundError } from './contracts'
+import { getObjectWithMissingRetry } from './missing-object-retry'
 
 const reservedTargetPrefixes = Object.freeze(['asset-backups/'])
 
@@ -111,22 +112,10 @@ async function putAndVerify(
       'source-sha256': expectedSha256,
     },
   })
-  const verified = await readObject(await getObjectWithRetry(target, key))
+  const verified = await readObject(await getObjectWithMissingRetry(target, key))
   if (verified.sha256 !== expectedSha256) {
     throw new Error(`Asset backup read-back hash mismatch for ${key}`)
   }
-}
-
-async function getObjectWithRetry(storage: ReadOnlyObjectStorage, key: string) {
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      return await storage.getObject(key)
-    } catch (error: unknown) {
-      if (!(error instanceof StorageObjectNotFoundError) || attempt === 3) throw error
-      await new Promise<void>((resolve) => setTimeout(resolve, attempt * 250))
-    }
-  }
-  throw new Error('Unreachable object retry state')
 }
 
 export async function backupAssets(
@@ -171,7 +160,7 @@ export async function backupAssets(
 
       let sourceObject: StorageObject
       try {
-        sourceObject = await getObjectWithRetry(source, key)
+        sourceObject = await getObjectWithMissingRetry(source, key)
       } catch (error: unknown) {
         if (!(error instanceof StorageObjectNotFoundError)) throw error
         sourceUnavailable += 1
@@ -195,7 +184,7 @@ export async function backupAssets(
       let matches = false
       if (targetAssetSet.has(key)) {
         try {
-          const targetContent = await readObject(await getObjectWithRetry(target, key))
+          const targetContent = await readObject(await getObjectWithMissingRetry(target, key))
           matches = targetContent.sha256 === sourceContent.sha256
         } catch (error: unknown) {
           if (!(error instanceof StorageObjectNotFoundError)) throw error

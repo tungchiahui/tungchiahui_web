@@ -1,15 +1,15 @@
 import { z } from 'zod'
 
 import {
-  actorIdentitySchema,
-  infrastructureOperationRequestSchema,
-} from '../../src/control-plane/contracts'
-import {
   createInfrastructureOperation,
   getInfrastructureOperation,
   initializeControlState,
 } from '../../src/control-plane/control-state'
 import { retentionCleanupPlanSchema } from '../../src/maintenance/retention'
+import {
+  enqueueScheduledRetentionPlan,
+  retentionSchedulerActor,
+} from '../../src/maintenance/retention-schedule'
 
 const configuration = z
   .object({
@@ -17,27 +17,6 @@ const configuration = z
     SITE_RUNTIME_MODE: z.literal('production'),
   })
   .parse(process.env)
-
-const actor = actorIdentitySchema.parse({
-  capabilities: ['infrastructure-operation:create', 'infrastructure-operation:read'],
-  id: 'service:production-retention-scheduler',
-  kind: 'service',
-})
-
-function localDate(now: Date) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    day: '2-digit',
-    month: '2-digit',
-    timeZone: 'Asia/Hong_Kong',
-    year: 'numeric',
-  }).formatToParts(now)
-  const value = (type: Intl.DateTimeFormatPartTypes) =>
-    z
-      .string()
-      .min(1)
-      .parse(parts.find((part) => part.type === type)?.value)
-  return `${value('year')}-${value('month')}-${value('day')}`
-}
 
 async function waitForOperation(id: string) {
   const deadline = Date.now() + 3_600_000
@@ -57,40 +36,29 @@ async function waitForOperation(id: string) {
 
 async function main() {
   initializeControlState(configuration.CONTROL_STATE_PATH, 'production')
-  const now = new Date()
-  const date = localDate(now)
-  const evaluatedAt = now.toISOString()
-  const planRequest = infrastructureOperationRequestSchema.parse({
-    operationType: 'recovery',
-    reason: `Scheduled weekly production retention dry-run for ${date} Asia/Hong_Kong`,
-    target: { action: 'retention-cleanup', environment: 'production', evaluatedAt, mode: 'plan' },
-  })
-  const planned = createInfrastructureOperation(
+  const { occurrence, operation: planned } = enqueueScheduledRetentionPlan(
     configuration.CONTROL_STATE_PATH,
-    planRequest,
-    actor,
-    `scheduled-retention-plan:production:${date}`,
-    now,
+    new Date(),
   )
-  const planOperation = await waitForOperation(planned.operation.id)
+  const planOperation = await waitForOperation(planned.id)
   const plan = retentionCleanupPlanSchema.parse(planOperation.result?.plan)
-  const executeRequest = infrastructureOperationRequestSchema.parse({
-    operationType: 'recovery',
-    reason: `Scheduled weekly production retention cleanup for ${date} Asia/Hong_Kong`,
-    target: {
-      action: 'retention-cleanup',
-      confirmation: 'RETENTION-CLEANUP-PRODUCTION',
-      environment: 'production',
-      evaluatedAt,
-      mode: 'execute',
-      planSha256: plan.planSha256,
-    },
-  })
   const executed = createInfrastructureOperation(
     configuration.CONTROL_STATE_PATH,
-    executeRequest,
-    actor,
-    `scheduled-retention-execute:production:${date}`,
+    {
+      operationType: 'recovery',
+      reason: `Scheduled weekly production retention cleanup for ${occurrence.date} Asia/Hong_Kong`,
+      target: {
+        action: 'retention-cleanup',
+        confirmation: 'RETENTION-CLEANUP-PRODUCTION',
+        environment: 'production',
+        evaluatedAt: plan.evaluatedAt,
+        mode: 'execute',
+        planSha256: plan.planSha256,
+      },
+    },
+    retentionSchedulerActor,
+    `scheduled-retention-execute:production:${occurrence.date}`,
+    new Date(),
   )
   const operation = await waitForOperation(executed.operation.id)
   console.log(
