@@ -2,7 +2,11 @@ import { Client } from 'pg'
 import { z } from 'zod'
 import { migrateLegacyHealth } from '../../src/health/migrate'
 import { HealthRepository } from '../../src/health/repository'
-import { readSmartscaleFile } from '../../src/health/smartscale'
+import {
+  readSmartscaleFile,
+  selectSmartscaleUsers,
+  smartscaleUserAliasesSchema,
+} from '../../src/health/smartscale'
 
 async function main() {
   const config = z
@@ -10,6 +14,7 @@ async function main() {
       DATABASE_URL: z.url(),
       HEALTH_SYNC_FILE: z.string().default('/health-data/s400.json'),
       HEALTH_SYNC_USER: z.string().optional(),
+      HEALTH_SYNC_USER_ALIASES_JSON: smartscaleUserAliasesSchema,
     })
     .parse(process.env)
   if (process.argv.includes('--migrate-legacy')) {
@@ -30,7 +35,7 @@ async function main() {
   }
   const file = await readSmartscaleFile(
     config.HEALTH_SYNC_FILE,
-    config.HEALTH_SYNC_USER || undefined,
+    selectSmartscaleUsers(config.HEALTH_SYNC_USER, config.HEALTH_SYNC_USER_ALIASES_JSON),
   )
   if (process.argv.includes('--dry-run')) {
     console.log(JSON.stringify({ event: 'health_import_dry_run', validRecords: file.rows.length }))

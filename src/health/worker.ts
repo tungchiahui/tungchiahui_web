@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { ContentJobRepository } from '../content/jobs'
 import { HealthRepository } from './repository'
-import { readSmartscaleFile } from './smartscale'
+import { readSmartscaleFile, type SmartscaleUserSelection } from './smartscale'
 
 export class HealthSyncWorker {
   readonly workerId = `health:${randomUUID()}`
@@ -11,7 +11,7 @@ export class HealthSyncWorker {
   constructor(
     connectionString: string,
     readonly path: string,
-    readonly user?: string,
+    readonly user?: SmartscaleUserSelection,
   ) {
     this.jobs = new ContentJobRepository(connectionString, 'health_sync')
     this.repository = new HealthRepository(connectionString, 'site_content_worker')

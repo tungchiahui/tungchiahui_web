@@ -23,6 +23,31 @@ const fields = {
   Height: 'height',
 } as const satisfies Record<string, MetricKey>
 const optionalNumber = z.number().finite().nullable().optional()
+const upstreamUserLabels = z.array(z.string().max(300)).max(32)
+
+export const smartscaleUserAliasesSchema = z
+  .string()
+  .max(16_384)
+  .default('')
+  .transform((value, context) => {
+    try {
+      return upstreamUserLabels.parse(JSON.parse(value || '[]') as unknown)
+    } catch {
+      context.addIssue({ code: 'custom', message: 'Expected a JSON array of S400 source labels' })
+      return z.NEVER
+    }
+  })
+
+export type SmartscaleUserSelection = string | readonly string[]
+
+export function selectSmartscaleUsers(
+  user: string | undefined,
+  aliases: readonly string[],
+): SmartscaleUserSelection | undefined {
+  if (aliases.length === 0) return user || undefined
+  return [...new Set(user ? [user, ...aliases] : aliases)]
+}
+
 export const smartscaleRowSchema = z
   .object({
     Date: z.iso.datetime({ offset: true }),
@@ -66,23 +91,49 @@ export function normalizeSmartscaleRow(input: unknown) {
   const sourceRecordKey = `s400:${createHash('sha256').update(identity).digest('hex')}`
   return { ...measurement, sourceRecordKey, rawPayload: z.record(z.string(), z.json()).parse(raw) }
 }
-export function parseSmartscale(input: unknown, user?: string) {
+export function parseSmartscale(input: unknown, user?: SmartscaleUserSelection) {
   const rawRows = z.array(smartscaleRowSchema).max(100000).parse(input)
   const users = new Set(rawRows.map((row) => row.User ?? ''))
   if (!user && users.size > 1) throw new Error('health_user_selection_required')
+  const aliasOrder =
+    user !== undefined && typeof user !== 'string'
+      ? new Map(user.map((label, index) => [label, index]))
+      : undefined
   const rows = new Map<string, ReturnType<typeof normalizeSmartscaleRow>>()
   for (const raw of rawRows) {
-    if (user !== undefined && (raw.User ?? '') !== user) continue
+    const label = raw.User ?? ''
+    if (typeof user === 'string' && label !== user) continue
+    if (aliasOrder && !aliasOrder.has(label)) continue
     const row = normalizeSmartscaleRow(raw)
     const old = rows.get(row.sourceRecordKey)
-    if (old && !isDeepStrictEqual(old, row)) throw new Error('health_ambiguous_source_identity')
+    if (old && !isDeepStrictEqual(old, row)) {
+      const {
+        rawPayload: { User: oldLabel, ...oldPayload },
+        ...oldMeasurement
+      } = old
+      const {
+        rawPayload: { User: _label, ...payload },
+        ...measurement
+      } = row
+      const prior = aliasOrder?.get(typeof oldLabel === 'string' ? oldLabel : '')
+      const current = aliasOrder?.get(label)
+      if (
+        prior === undefined ||
+        current === undefined ||
+        prior === current ||
+        !isDeepStrictEqual(oldMeasurement, measurement) ||
+        !isDeepStrictEqual(oldPayload, payload)
+      )
+        throw new Error('health_ambiguous_source_identity')
+      if (prior < current) continue
+    }
     rows.set(row.sourceRecordKey, row)
   }
   if (rawRows.length && user !== undefined && !rows.size)
     throw new Error('health_selected_user_missing')
   return [...rows.values()]
 }
-export async function readSmartscaleFile(path: string, user?: string) {
+export async function readSmartscaleFile(path: string, user?: SmartscaleUserSelection) {
   // Hold the descriptor, then verify both its metadata and contents stayed stable.
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
   try {

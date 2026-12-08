@@ -9,6 +9,7 @@ import { ContentJobRepository } from '../../src/content/jobs'
 import { PublicContentHooks } from '../../src/content/revalidation'
 import { ContentWorker } from '../../src/content/worker'
 import { serviceIdentityContracts } from '../../src/control-plane/contracts'
+import { selectSmartscaleUsers, smartscaleUserAliasesSchema } from '../../src/health/smartscale'
 import { HealthSyncWorker } from '../../src/health/worker'
 import { apiSecurityHeaders } from '../../src/observability/security'
 import { safeErrorAttributes } from '../../src/observability/telemetry'
@@ -29,6 +30,7 @@ const configuration = z
       (value) => (value === '' ? undefined : value),
       z.string().min(1).max(300).optional(),
     ),
+    HEALTH_SYNC_USER_ALIASES_JSON: smartscaleUserAliasesSchema,
     CONTENT_WORKER_HOST: z.enum(['0.0.0.0', '127.0.0.1']),
     CONTENT_WORKER_ID: z.string().min(1).optional(),
     CONTENT_WORKER_POLLING_ENABLED: z
@@ -215,7 +217,10 @@ if (configuration.HEALTH_SYNC_ENABLED) {
   healthWorker = new HealthSyncWorker(
     configuration.DATABASE_URL,
     configuration.HEALTH_SYNC_FILE,
-    configuration.HEALTH_SYNC_USER,
+    selectSmartscaleUsers(
+      configuration.HEALTH_SYNC_USER,
+      configuration.HEALTH_SYNC_USER_ALIASES_JSON,
+    ),
   )
   const worker = healthWorker
   healthPolling = (async () => {

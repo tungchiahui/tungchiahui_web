@@ -256,9 +256,11 @@ raw_payload 更新与 Owner 备注/排除状态分离。自动记录可备注或
 4. 目录 owner 使用实际写入 UID，group 为 10050，mode 为 2750。输出文件 group 为 10050，mode 为 0640。建议生产者 umask 为 0027。Host Adapter 保留既有目录 UID。
 5. 为迁移首次完整历史，可将现有 s400.json 复制到隔离目录后设置上述权限，再由生产者按原方式刷新。保留旧文件供核对。
 6. 先执行一次 JSON Dry Run，核对导出记录数、用户筛选、时区、单位及 Mi Fitness 数值。
-7. 在 `/etc/tungchiahui/.env` 设置 `TUNGCHIAHUI_HEALTH_SYNC_ENABLED=true`。多用户导出另设 `TUNGCHIAHUI_HEALTH_SYNC_USER`。
+7. 在 `/etc/tungchiahui/.env` 设置 `TUNGCHIAHUI_HEALTH_SYNC_ENABLED=true`。使用 `TUNGCHIAHUI_HEALTH_SYNC_USER` 匹配站主的主要 S400 来源标签。站主确认多个标签都属于本人时，可在 `TUNGCHIAHUI_HEALTH_SYNC_USER_ALIASES_JSON` 追加经过确认的标签，例如 `["合成别名"]`。这些标签匹配同一个站主的数据，导入继续按设备和测量时间去重。
 8. 通过既有受审计的配置收敛入口重新收敛 content-worker。普通后续发布自动保持配置。
 9. Owner 登录检查首次历史导入、最新时间、文件时间与来源。再次导入确认新增数为零。
+
+回滚到别名配置上线前的版本时，先从主机 `.env` 移除 `TUNGCHIAHUI_HEALTH_SYNC_USER_ALIASES_JSON`，保留主要标签。已入库的测量与备注仍可在旧版本读取。
 
 挂载固定为只读 `/health-data`，仅 content-worker 获得它，create_host_path 为 false。
 Next.js、control-api、deploy-agent 不挂载该目录。读取文件不需要 Docker Socket。

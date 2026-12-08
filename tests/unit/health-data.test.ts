@@ -6,7 +6,12 @@ import {
   measurementSchema,
 } from '../../src/health/contracts'
 import { prepareLegacyHealth } from '../../src/health/migrate'
-import { normalizeSmartscaleRow, parseSmartscale } from '../../src/health/smartscale'
+import {
+  normalizeSmartscaleRow,
+  parseSmartscale,
+  selectSmartscaleUsers,
+  smartscaleUserAliasesSchema,
+} from '../../src/health/smartscale'
 import { trendPoints } from '../../src/health/trends'
 
 const legacy = {
@@ -131,6 +136,35 @@ describe('unified health contracts', () => {
       'health_user_selection_required',
     )
     expect(parseSmartscale([raw, { ...raw, User: 'other' }], 'synthetic-owner')).toHaveLength(1)
+  })
+  it('imports confirmed source labels for one owner and excludes other labels', () => {
+    const aliases = smartscaleUserAliasesSchema.parse('["synthetic-owner-alias"]')
+    const selection = selectSmartscaleUsers('synthetic-owner', aliases)
+    const alias = {
+      ...raw,
+      Date: '2026-10-30T08:00:00+08:00',
+      User: 'synthetic-owner-alias',
+    }
+    const other = { ...alias, Date: '2026-10-31T08:00:00+08:00', User: 'other' }
+    expect(
+      parseSmartscale([raw, alias, other], selection).map((row) => row.rawPayload.User),
+    ).toEqual(['synthetic-owner', 'synthetic-owner-alias'])
+    expect(() => smartscaleUserAliasesSchema.parse('{"name":"other"}')).toThrow(
+      'Expected a JSON array of S400 source labels',
+    )
+    expect(selectSmartscaleUsers('synthetic-owner', smartscaleUserAliasesSchema.parse(''))).toBe(
+      'synthetic-owner',
+    )
+  })
+
+  it('deduplicates an identical measurement under two approved labels in either input order', () => {
+    const selection = selectSmartscaleUsers('synthetic-owner', ['synthetic-owner-alias'])
+    const alias = { ...raw, User: 'synthetic-owner-alias' }
+    expect(parseSmartscale([raw, alias], selection)).toEqual([normalizeSmartscaleRow(raw)])
+    expect(parseSmartscale([alias, raw], selection)).toEqual([normalizeSmartscaleRow(raw)])
+    expect(() => parseSmartscale([raw, { ...alias, Weight: 100 }], selection)).toThrow(
+      'health_ambiguous_source_identity',
+    )
   })
   it('aggregates per metric and Beijing date, omitting NULL and excluded rows', () => {
     const records = [
