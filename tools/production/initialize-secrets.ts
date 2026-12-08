@@ -13,6 +13,7 @@ import {
   parsePgbouncerScramUserlist,
 } from '../../src/database/postgres-scram'
 import { healthReferenceProfileJsonSchema } from '../../src/health/contracts'
+import { smartscaleUserAliasesSchema } from '../../src/health/smartscale'
 
 const publicJwkSchema = z
   .object({
@@ -207,6 +208,7 @@ const productionEnvironmentSchema = z
     TUNGCHIAHUI_CONTENT_POLLING_ENABLED: z.enum(['true', 'false']),
     TUNGCHIAHUI_HEALTH_SYNC_ENABLED: z.enum(['true', 'false']).default('false'),
     TUNGCHIAHUI_HEALTH_SYNC_USER: z.string().max(300).default(''),
+    TUNGCHIAHUI_HEALTH_SYNC_USER_ALIASES_JSON: smartscaleUserAliasesSchema,
     TUNGCHIAHUI_CONTROL_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000),
     TUNGCHIAHUI_DEPLOYMENT_ARTICLE_PATH: z.string().startsWith('/'),
     TUNGCHIAHUI_DEPLOYMENT_ASSET_PATH: z.string().startsWith('/'),
