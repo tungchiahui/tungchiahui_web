@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { z } from 'zod'
 import { validateProductionEnvironmentContents } from '../../tools/production/initialize-secrets'
+import { productionRetentionSchedule } from '../maintenance/retention-schedule'
 import {
   independentServices,
   type ProvisionRequest,
@@ -354,12 +355,15 @@ function servicesChanged(request: ProvisionRequest, names: readonly string[], fo
 
 export function schedulerUnit(project: string, kind: 'backup' | 'retention-cleanup') {
   const entrypoint = kind === 'backup' ? 'recovery-scheduler' : 'retention-scheduler'
-  return `[Unit]\nDescription=Enqueue the audited Tungchiahui ${kind} operation\nRequires=docker.service\nAfter=docker.service\nStartLimitIntervalSec=600\nStartLimitBurst=40\n\n[Service]\nType=oneshot\nRestart=on-failure\nRestartSec=15\nExecStart=/usr/bin/docker exec ${project}-deploy-agent-1 node dist/${entrypoint}.cjs\nTimeoutStartSec=60\n`
+  const retry = kind === 'backup' ? 'Restart=on-failure\nRestartSec=15\n' : 'Restart=no\n'
+  const timeout = kind === 'backup' ? '60' : '2h 5min'
+  return `[Unit]\nDescription=Enqueue the audited Tungchiahui ${kind} operation\nRequires=docker.service\nAfter=docker.service\nStartLimitIntervalSec=600\nStartLimitBurst=40\n\n[Service]\nType=oneshot\n${retry}ExecStart=/usr/bin/docker exec ${project}-deploy-agent-1 node dist/${entrypoint}.cjs\nTimeoutStartSec=${timeout}\n`
 }
 
 export function schedulerTimer(kind: 'backup' | 'retention-cleanup') {
-  const schedule = kind === 'backup' ? '*-*-* 03:05:00' : 'Sun *-*-* 06:30:00'
-  return `[Unit]\nDescription=Run audited Tungchiahui ${kind}\n\n[Timer]\nOnCalendar=${schedule} Asia/Hong_Kong\nPersistent=true\nAccuracySec=1min\nRandomizedDelaySec=0\n\n[Install]\nWantedBy=timers.target\n`
+  const { day, localTime, timeZone } = productionRetentionSchedule
+  const schedule = kind === 'backup' ? '*-*-* 03:05:00' : `${day} *-*-* ${localTime}`
+  return `[Unit]\nDescription=Run audited Tungchiahui ${kind}\n\n[Timer]\nOnCalendar=${schedule} ${timeZone}\nPersistent=true\nAccuracySec=1min\nRandomizedDelaySec=0\n\n[Install]\nWantedBy=timers.target\n`
 }
 
 export function provisionHost(input: ProvisionRequest) {

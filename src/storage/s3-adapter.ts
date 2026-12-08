@@ -22,6 +22,8 @@ import {
   storageObjectPrefixSchema,
 } from './contracts'
 
+const directoryListConcurrency = 8
+
 function isMissingObject(error: unknown) {
   if (typeof error !== 'object' || error === null) return false
   const candidate = error as Readonly<{
@@ -57,7 +59,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
   readonly #bucket: string
   readonly #client: S3Client
 
-  constructor(configuration: S3ConnectionConfiguration) {
+  constructor(configuration: S3ConnectionConfiguration, maxAttempts?: number) {
     const validated = parseS3ConnectionConfiguration({
       accessKeyId: configuration.accessKeyId,
       bucket: configuration.bucket,
@@ -74,6 +76,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
       },
       endpoint: validated.endpoint.toString(),
       forcePathStyle: validated.forcePathStyle,
+      ...(maxAttempts === undefined ? {} : { maxAttempts }),
       region: validated.region,
     })
   }
@@ -123,7 +126,29 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
 
   async listObjects(prefix: string) {
     const parsedPrefix = storageObjectPrefixSchema.parse(prefix)
-    const keys: string[] = []
+    const keys = new Set<string>()
+    const directories = new Set([parsedPrefix])
+    const pending = [parsedPrefix]
+    // AList scans the full subtree before paginating a recursive request.
+    let offset = 0
+    while (offset < pending.length) {
+      const batch = pending.slice(offset, offset + directoryListConcurrency)
+      offset += batch.length
+      await Promise.all(
+        batch.map(async (directory) => {
+          await this.#listDirectory(directory, keys, (child) => {
+            if (directories.has(child)) return
+            directories.add(child)
+            pending.push(child)
+          })
+        }),
+      )
+    }
+    return Object.freeze([...keys].sort())
+  }
+
+  async #listDirectory(prefix: string, keys: Set<string>, visit: (prefix: string) => void) {
+    const tokens = new Set<string>()
     let continuationToken: string | undefined
 
     do {
@@ -131,18 +156,51 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
         new ListObjectsV2Command({
           Bucket: this.#bucket,
           ...(continuationToken === undefined ? {} : { ContinuationToken: continuationToken }),
-          Prefix: parsedPrefix,
+          Delimiter: '/',
+          Prefix: prefix,
         }),
       )
       for (const object of output.Contents ?? []) {
         if (object.Key === undefined) continue
         const key = storageObjectIdentifierSchema.parse(object.Key)
-        if (key.startsWith(parsedPrefix)) keys.push(key)
+        if (!key.startsWith(prefix)) continue
+        if (
+          key === prefix &&
+          key.endsWith('/') &&
+          object.Size === 0 &&
+          !object.LastModified &&
+          !object.ETag &&
+          (await this.#isVirtualDirectory(key))
+        )
+          continue
+        keys.add(key)
       }
-      continuationToken = output.IsTruncated ? output.NextContinuationToken : undefined
-    } while (continuationToken !== undefined)
+      for (const common of output.CommonPrefixes ?? []) {
+        const key = storageObjectIdentifierSchema.parse(common.Prefix)
+        // AList does not append the delimiter to CommonPrefixes.
+        const child = key.endsWith('/') ? key : storageObjectIdentifierSchema.parse(`${key}/`)
+        if (!child.startsWith(prefix) || child === prefix)
+          throw new Error('S3 listing returned a directory outside the requested prefix')
+        visit(child)
+      }
 
-    return Object.freeze(keys.sort())
+      if (!output.IsTruncated) return
+      continuationToken = output.NextContinuationToken
+      if (!continuationToken || tokens.has(continuationToken))
+        throw new Error('S3 listing did not advance its continuation token')
+      tokens.add(continuationToken)
+    } while (continuationToken !== undefined)
+  }
+
+  async #isVirtualDirectory(key: string) {
+    // AList synthesizes the requested directory as a zero-byte entry in each shallow list.
+    try {
+      await this.#client.send(new HeadObjectCommand({ Bucket: this.#bucket, Key: key }))
+      return false
+    } catch (error: unknown) {
+      if (isMissingObject(error)) return true
+      throw error
+    }
   }
 
   async putObject(object: PutStorageObject): Promise<StorageObjectMetadata> {

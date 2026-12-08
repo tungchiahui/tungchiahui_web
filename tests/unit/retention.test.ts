@@ -1,14 +1,24 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
-import type {
-  InfrastructureOperation,
-  RecoveryBackupRecord,
+import {
+  createInfrastructureOperation,
+  type InfrastructureOperation,
+  initializeControlState,
+  type RecoveryBackupRecord,
 } from '../../src/control-plane/control-state'
 import {
   planBackupRetention,
   planDockerRetention,
   retentionPolicy,
 } from '../../src/maintenance/retention'
+import {
+  enqueueScheduledRetentionPlan,
+  retentionSchedulerActor,
+  scheduledRetentionOccurrence,
+} from '../../src/maintenance/retention-schedule'
 import {
   type GhcrPackageVersion,
   manifestComponentReferences,
@@ -49,6 +59,45 @@ function ghcrVersion(id: number, sha: string, createdAt: string): GhcrPackageVer
 }
 
 describe('audited retention policy', () => {
+  it('keeps one weekly operation across restarts, including a legacy plan with an exact timestamp', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'retention-scheduler-'))
+    try {
+      const path = join(directory, 'control.db')
+      initializeControlState(path, 'production')
+      const existing = createInfrastructureOperation(
+        path,
+        {
+          operationType: 'recovery',
+          reason: 'Scheduled weekly production retention dry-run for 2026-12-06 Asia/Hong_Kong',
+          target: {
+            action: 'retention-cleanup',
+            environment: 'production',
+            evaluatedAt: '2026-12-05T22:30:13.000Z',
+            mode: 'plan',
+          },
+        },
+        retentionSchedulerActor,
+        'scheduled-retention-plan:production:2026-12-06',
+        new Date('2026-12-05T22:30:13.000Z'),
+      ).operation
+      const retry = enqueueScheduledRetentionPlan(path, new Date('2026-12-07T16:05:00.000Z'))
+      expect(retry.operation).toEqual(existing)
+      expect(scheduledRetentionOccurrence(new Date('2026-12-12T22:29:59.000Z')).date).toBe(
+        '2026-12-06',
+      )
+      const next = enqueueScheduledRetentionPlan(path, new Date('2026-12-12T22:30:00.000Z'))
+      expect(next.occurrence).toEqual({
+        date: '2026-12-13',
+        evaluatedAt: '2026-12-12T22:30:00.000Z',
+      })
+      expect(
+        enqueueScheduledRetentionPlan(path, new Date('2026-12-13T16:00:00Z')).operation.id,
+      ).toBe(next.operation.id)
+    } finally {
+      rmSync(directory, { recursive: true, force: true })
+    }
+  })
+
   it('keeps 90 days and the newest four verified Full chains', () => {
     const records = [
       backup('20260101-000000F', 'full', '2026-01-01T00:00:00.000Z'),

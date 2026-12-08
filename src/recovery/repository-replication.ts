@@ -13,8 +13,11 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 
 import { z } from 'zod'
 import type { S3ConnectionConfiguration } from '../storage/contracts'
+import { getObjectWithMissingRetry } from '../storage/missing-object-retry'
 import { S3ObjectStorageAdapter } from '../storage/s3-adapter'
 import { recoveryObjectKey } from './object-policy'
+
+const replicaRequestAttempts = 5
 
 const manifestEntrySchema = z.object({
   bytes: z.number().int().nonnegative(),
@@ -173,9 +176,10 @@ export async function readRepositoryManifestFromReplica(
     .string()
     .regex(/^[a-zA-Z0-9._:-]+$/)
     .parse(generation)
-  const storage = new S3ObjectStorageAdapter(configuration)
+  const storage = new S3ObjectStorageAdapter(configuration, replicaRequestAttempts)
   try {
-    const object = await storage.getObject(
+    const object = await getObjectWithMissingRetry(
+      storage,
       recoveryObjectKey(`database-backups/${parsedGeneration}/manifest.json`),
     )
     return Object.freeze(
@@ -193,7 +197,7 @@ export async function replicateRepository(
   concurrency = 8,
 ) {
   const started = performance.now()
-  const storage = new S3ObjectStorageAdapter(configuration)
+  const storage = new S3ObjectStorageAdapter(configuration, replicaRequestAttempts)
   const prefix = replicaPrefix(manifest)
   try {
     await runWithConcurrency(manifest.entries, concurrency, async (entry) => {
@@ -236,12 +240,15 @@ export async function mirrorRepositoryReplica(
   concurrency = 8,
 ) {
   const started = performance.now()
-  const source = new S3ObjectStorageAdapter(sourceConfiguration)
-  const target = new S3ObjectStorageAdapter(targetConfiguration)
+  const source = new S3ObjectStorageAdapter(sourceConfiguration, replicaRequestAttempts)
+  const target = new S3ObjectStorageAdapter(targetConfiguration, replicaRequestAttempts)
   const prefix = replicaPrefix(manifest)
   try {
     await runWithConcurrency(manifest.entries, concurrency, async (entry) => {
-      const sourceObject = await source.getObject(`${prefix}/repository/${entry.path}`)
+      const sourceObject = await getObjectWithMissingRetry(
+        source,
+        `${prefix}/repository/${entry.path}`,
+      )
       const value = await readBodyAndSha256(sourceObject.body)
       if (value.sha256 !== entry.sha256) {
         throw new Error(`Primary backup replica checksum mismatch while mirroring: ${entry.path}`)
@@ -282,10 +289,10 @@ export async function verifyRepositoryReplica(
   concurrency = 8,
 ) {
   const started = performance.now()
-  const storage = new S3ObjectStorageAdapter(configuration)
+  const storage = new S3ObjectStorageAdapter(configuration, replicaRequestAttempts)
   const prefix = replicaPrefix(manifest)
   try {
-    const object = await storage.getObject(`${prefix}/manifest.json`)
+    const object = await getObjectWithMissingRetry(storage, `${prefix}/manifest.json`)
     const remoteManifest = repositoryManifestSchema.parse(
       JSON.parse(await new Response(object.body).text()) as unknown,
     )
@@ -304,7 +311,7 @@ export async function verifyRepositoryReplica(
       throw new Error('Backup replica file count does not match the repository manifest')
     }
     await runWithConcurrency(manifest.entries, concurrency, async (entry) => {
-      const remote = await storage.getObject(`${prefix}/repository/${entry.path}`)
+      const remote = await getObjectWithMissingRetry(storage, `${prefix}/repository/${entry.path}`)
       const digest = createHash('sha256')
       const reader = remote.body.getReader()
       while (true) {
