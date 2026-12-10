@@ -5,7 +5,7 @@ import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } 
 import { chartYAxis, inspectCurve, timeSeriesCurve } from '@/health/chart'
 import { type HealthPlan, healthTimeZone, measurementDay } from '@/health/contracts'
 import { type DisplayMetricKey, displayMetricDefinitions } from '@/health/display-metrics'
-import { metricTargetAt } from '@/health/plan'
+import { bodyTargetMilestones, bodyTargetsForPlan, metricTargetAt } from '@/health/plan'
 import type { TrendPoint } from '@/health/trends'
 
 const emptyTargets: TrendPoint[] = []
@@ -87,6 +87,13 @@ export function MeasurementChart({
       ),
     [points, targets, showObserved, tickCount],
   )
+  const bodyTargets = plan && bodyTargetsForPlan(plan)
+  const milestone =
+    bodyTargets && targets.length > 0
+      ? bodyTargetMilestones(bodyTargets.points).find(
+          (entry) => entry.metric === metric && entry.time >= first && entry.time <= last,
+        )
+      : undefined
   const right = width - 16
   const x = useCallback(
     (time: number | string) =>
@@ -443,6 +450,20 @@ export function MeasurementChart({
                   />
                 ))}
               {observedMarkers}
+              {milestone && (
+                <circle
+                  data-testid="chart-plan-milestone"
+                  className="fill-emerald-600 stroke-background dark:fill-emerald-400"
+                  cx={x(milestone.time)}
+                  cy={y(milestone.threshold)}
+                  r={5}
+                  strokeWidth={2}
+                >
+                  <title>{`${milestone.date} · ${t(`bodyTargets.milestones.${milestone.metric}`, {
+                    weight: format(milestone.weight),
+                  })}`}</title>
+                </circle>
+              )}
               {(selected || planned) && Number.isFinite(cursorX) && (
                 <g>
                   <line

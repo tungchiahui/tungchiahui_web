@@ -61,8 +61,15 @@ export function targetAt(plan: HealthPlan, day: string) {
   }
 }
 
+export function bodyTargetsForPlan(plan: HealthPlan) {
+  const { bodyTargets, goalBodyTarget } = plan
+  return bodyTargets && goalBodyTarget
+    ? { ...bodyTargets, points: [...bodyTargets.points, goalBodyTarget] }
+    : bodyTargets
+}
+
 export function metricTargetAt(plan: HealthPlan, metric: DisplayMetricKey, day: string) {
-  const points = plan.bodyTargets?.points
+  const points = bodyTargetsForPlan(plan)?.points
   const first = points?.[0]
   const last = points?.at(-1)
   const inBodyPlan = first && last && day >= first.date && day <= last.date
@@ -75,13 +82,15 @@ export function metricTargetAt(plan: HealthPlan, metric: DisplayMetricKey, day: 
   }
   if (!next || !isBodyTargetMetric(metric)) return null
   const previous = points?.[index - 1]
+  const nextValue = bodyTargetValue(next, metric)
+  const previousValue = previous ? bodyTargetValue(previous, metric) : nextValue
   const value =
     interpolated && previous
-      ? previous[metric] +
-        (next[metric] - previous[metric]) *
+      ? previousValue +
+        (nextValue - previousValue) *
           ((Date.parse(day) - Date.parse(previous.date)) /
             (Date.parse(next.date) - Date.parse(previous.date)))
-      : next[metric]
+      : nextValue
   return { min: value, max: value, interpolated }
 }
 
@@ -97,10 +106,56 @@ export const bodyTargetMetrics = [
   'fatMass',
   'leanMass',
   'muscleMass',
+  'musclePercentage',
   'skeletalMuscleMass',
   'proteinMass',
+  'proteinPercentage',
   'waterMass',
   'bodyWater',
   'bmi',
   'basalMetabolism',
-] as const satisfies readonly (keyof Omit<BodyTargetPoint, 'date'>)[]
+] as const satisfies readonly DisplayMetricKey[]
+
+export function bodyTargetValue(
+  point: BodyTargetPoint,
+  metric: (typeof bodyTargetMetrics)[number],
+) {
+  if (metric === 'musclePercentage' || metric === 'proteinPercentage') {
+    const mass = metric === 'musclePercentage' ? 'muscleMass' : 'proteinMass'
+    return (point[mass] / point.weight) * 100
+  }
+  return point[metric]
+}
+
+const milestoneThresholds = { bodyFat: 20, bmi: 24 } as const
+
+export function bodyTargetMilestones(points: BodyTargetPoint[]) {
+  const dayMs = 86_400_000
+  return (['bodyFat', 'bmi'] as const).flatMap((metric) => {
+    const threshold = milestoneThresholds[metric]
+    const index = points.findIndex((point, index) => {
+      const previous = points[index - 1]
+      return previous && previous[metric] >= threshold && point[metric] < threshold
+    })
+    const before = points[index - 1]
+    const after = points[index]
+    if (!before || !after) return []
+    const fraction = (before[metric] - threshold) / (before[metric] - after[metric])
+    const start = Date.parse(`${before.date}T00:00:00+08:00`)
+    const end = Date.parse(`${after.date}T00:00:00+08:00`)
+    const offset = (end - start) * fraction
+    // The chart marks the crossing. The table shows the first daily target below it.
+    const date = new Date(Date.parse(before.date) + (Math.floor(offset / dayMs) + 1) * dayMs)
+      .toISOString()
+      .slice(0, 10)
+    return [
+      {
+        date,
+        time: start + offset,
+        metric,
+        threshold,
+        weight: before.weight + (after.weight - before.weight) * fraction,
+      },
+    ]
+  })
+}

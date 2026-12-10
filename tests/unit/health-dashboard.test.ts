@@ -21,7 +21,14 @@ import { summarizeNutritionPlan } from '../../src/health/nutrition-plan'
 import { ownerBodyTargets } from '../../src/health/owner-body-targets'
 import { ownerNutritionPlan } from '../../src/health/owner-nutrition-plan'
 import { ownerHealthPlan } from '../../src/health/owner-plan'
-import { healthPlanPhases, metricTargetAt, nextPlanTarget, targetAt } from '../../src/health/plan'
+import {
+  bodyTargetMilestones,
+  bodyTargetsForPlan,
+  healthPlanPhases,
+  metricTargetAt,
+  nextPlanTarget,
+  targetAt,
+} from '../../src/health/plan'
 import { HealthRepository } from '../../src/health/repository'
 import {
   measurementCalendar,
@@ -50,21 +57,21 @@ function row(day: string, weight: number | null, extra = {}) {
 }
 
 describe('private health dashboard plan', () => {
-  it('reaches 78.5 on January 10, 70 on March 20 and maintains 70 thereafter', () => {
+  it('reaches 78.1875 on January 10, 70 on March 20 and maintains 70 thereafter', () => {
     const { plan } = ownerHealthPlan('zh-cn', [])
     for (let day = Date.parse('2026-08-14'); day <= Date.parse('2026-10-26'); day += 86400000) {
       expect(targetAt(plan, new Date(day).toISOString().slice(0, 10))).toEqual({ min: 90, max: 90 })
     }
-    expect(targetAt(plan, '2027-01-10')).toEqual({ min: 78.5, max: 78.5 })
+    expect(targetAt(plan, '2027-01-10')).toEqual({ min: 78.1875, max: 78.1875 })
     expect(targetAt(plan, '2026-11-10')?.min).toBeCloseTo(88.5)
     expect(targetAt(plan, '2026-08-13')?.min).toBeGreaterThan(90)
     expect(targetAt(plan, '2026-06-10')).toBeNull()
-    expect(targetAt(plan, '2027-01-11')?.min).toBeLessThan(78.5)
+    expect(targetAt(plan, '2027-01-11')?.min).toBeLessThan(78.1875)
     expect(targetAt(plan, '2027-03-20')).toEqual({ min: 70, max: 70 })
     expect(targetAt(plan, '2027-03-21')).toEqual({ min: 70, max: 70 })
     expect(targetAt(plan, '2037-03-20')).toEqual({ min: 70, max: 70 })
     expect(plan.longTermWeight).toBe(70)
-    expect(nextPlanTarget(plan, '2027-01-10')).toEqual({ date: '2027-01-10', weight: 78.5 })
+    expect(nextPlanTarget(plan, '2027-01-10')).toEqual({ date: '2027-01-10', weight: 78.1875 })
     expect(nextPlanTarget(plan, '2027-01-11')).toEqual({ date: '2027-03-20', weight: 70 })
     expect(nextPlanTarget(plan, '2028-01-01')).toEqual({ date: '2027-03-20', weight: 70 })
   })
@@ -83,6 +90,33 @@ describe('private health dashboard plan', () => {
     )
     expect(phase?.from).toBe(start)
   })
+  it('joins the plans gradually and derives both milestone dates from their thresholds', () => {
+    const { plan } = ownerHealthPlan('zh-cn', [])
+    expect(targetAt(plan, '2026-12-05')?.min).toBeCloseTo(85.45)
+    expect(targetAt(plan, '2026-12-10')?.min).toBe(84.4)
+    expect(targetAt(plan, '2026-12-16')?.min).toBe(82.7)
+    const weights = Array.from(
+      { length: 7 },
+      (_, index) => targetAt(plan, `2026-12-${10 + index}`)?.min ?? 0,
+    )
+    for (const [index, weight] of weights.entries()) {
+      const next = weights[index + 1]
+      if (next === undefined) break
+      expect(weight - next).toBeGreaterThan(0.2)
+      expect(weight - next).toBeLessThan(0.35)
+    }
+    const bodyTargets = bodyTargetsForPlan(plan)
+    expect(bodyTargets?.points.at(-1)?.date).toBe('2027-03-20')
+    const milestones = bodyTargetMilestones(bodyTargets?.points ?? [])
+    expect(milestones.map(({ date, metric }) => ({ date, metric }))).toEqual([
+      { date: '2027-01-14', metric: 'bodyFat' },
+      { date: '2027-01-23', metric: 'bmi' },
+    ])
+    expect(milestones[0]?.weight).toBeCloseTo(77.61)
+    expect(milestones[1]?.weight).toBeCloseTo(76.04)
+    expect(metricTargetAt(plan, 'bmi', '2027-01-22')?.min).toBeGreaterThan(24)
+    expect(metricTargetAt(plan, 'bmi', '2027-01-23')?.min).toBeLessThan(24)
+  })
   it('preserves earlier custom targets and supersedes old goals in the revised interval', () => {
     const overrides = [
       { date: '2026-07-01', targetMin: 95, targetMax: 96 },
@@ -96,10 +130,10 @@ describe('private health dashboard plan', () => {
     expect(overrides).toHaveLength(3)
     expect(() => healthPlanSchema.parse({ ...plan, targets: plan.targets.toReversed() })).toThrow()
   })
-  it('uses the five source-defined targets without requiring an environment variable or S400 data', () => {
+  it('extends the source-defined targets without requiring an environment variable or S400 data', () => {
     const { plan } = ownerHealthPlan('zh-cn', [])
     expect(plan.bodyTargets?.baselineDate).toBe('2026-11-26')
-    expect(plan.bodyTargets?.points).toHaveLength(5)
+    expect(plan.bodyTargets?.points).toHaveLength(17)
     expect(targetAt(plan, '2026-11-30')).toEqual({ min: 86.5, max: 86.5 })
     expect(metricTargetAt(plan, 'bodyFat', '2026-11-30')).toEqual({
       min: 24.8,
@@ -107,10 +141,14 @@ describe('private health dashboard plan', () => {
       interpolated: false,
     })
     const between = metricTargetAt(plan, 'bodyFat', '2026-12-15')
-    expect(between?.min).toBeCloseTo(23.2)
-    expect(between?.interpolated).toBe(true)
+    expect(between?.min).toBeCloseTo(23.0, 1)
+    expect(between?.interpolated).toBe(false)
     expect(metricTargetAt(plan, 'bodyFat', '2026-11-26')).toBeNull()
-    expect(metricTargetAt(plan, 'bodyFat', '2027-01-11')).toBeNull()
+    expect(metricTargetAt(plan, 'bodyFat', '2027-01-11')?.min).toBeCloseTo(20.23)
+    expect(metricTargetAt(plan, 'bodyFat', '2027-03-20')?.min).toBeCloseTo(14.75, 1)
+    expect(metricTargetAt(plan, 'bodyFat', '2027-03-21')).toBeNull()
+    expect(metricTargetAt(plan, 'musclePercentage', '2027-03-20')?.min).toBeCloseTo(80.6, 1)
+    expect(metricTargetAt(plan, 'proteinPercentage', '2027-03-20')?.min).toBeCloseTo(17.85)
     expect(metricTargetAt(plan, 'weight', '2027-03-20')).toEqual({
       min: 70,
       max: 70,

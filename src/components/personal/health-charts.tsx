@@ -117,7 +117,7 @@ export function HealthChart({
   axis?: 'zero' | 'hours'
   formatValue?: (value: number) => string
   hideReading?: boolean
-  selection?: { date: string; onChange: (date: string) => void; recordedOnly?: boolean }
+  selection?: { date: string; onChange: (date: string) => void; dates?: string[] }
 }) {
   const t = useTranslations('HealthActivity')
   const format = useFormatter()
@@ -126,7 +126,12 @@ export function HealthChart({
   const [chosen, select] = useState<string>()
   const [inspectedDate, setInspectedDate] = useState<string>()
   const recorded = days.filter((day) => day.values.some((value) => value !== null))
-  const available = selection && !selection.recordedOnly ? days : recorded
+  const selectedDates = selection?.dates
+  const available = selectedDates
+    ? days.filter(({ date }) => selectedDates.includes(date))
+    : selection
+      ? days
+      : recorded
   const current =
     available.find((day) => day.date === (selection?.date ?? chosen)) ?? available.at(-1)
   const values = days.flatMap((day) => day.values.filter((value) => value !== null))

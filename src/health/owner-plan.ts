@@ -2,7 +2,7 @@ import type { Locale } from '../domain/persistence'
 import { messagesForLocale } from '../i18n/messages'
 import { getTargetRange } from '../personal/weight-plan'
 import { type HealthReferenceProfile, type HealthSnapshot, healthPlanSchema } from './contracts'
-import { ownerBodyTargets, ownerTargetSchedule } from './owner-body-targets'
+import { ownerBodyTargets, ownerGoalBodyTarget, ownerTargetSchedule } from './owner-body-targets'
 import { ownerNutritionPlan } from './owner-nutrition-plan'
 
 export function ownerHealthPlan(
@@ -10,7 +10,7 @@ export function ownerHealthPlan(
   overrides: HealthSnapshot['planOverrides'],
   referenceProfile?: HealthReferenceProfile,
 ) {
-  const { checkpoint, holdEnd, goalDate } = ownerTargetSchedule
+  const { checkpoint, holdEnd, goalDate, goalWeight } = ownerTargetSchedule
   const targets = [
     { date: '2026-06-11', targetMin: 98, targetMax: 98 },
     { date: '2026-06-25', targetMin: 96, targetMax: 96.5 },
@@ -25,7 +25,7 @@ export function ownerHealthPlan(
       targetMin: weight,
       targetMax: weight,
     })),
-    { date: goalDate, targetMin: 70, targetMax: 70 },
+    { date: goalDate, targetMin: goalWeight, targetMax: goalWeight },
   ]
   // The approved replacement schedule governs August 14 onwards. Retain the
   // original overrides in the exchange file, and apply earlier custom targets.
@@ -40,12 +40,13 @@ export function ownerHealthPlan(
   return {
     plan: healthPlanSchema.parse({
       startWeight: 98,
-      goalWeight: 70,
-      longTermWeight: 70,
+      goalWeight,
+      longTermWeight: goalWeight,
       startDate: '2026-06-11',
       endDate: goalDate,
       checkpoint,
       bodyTargets: ownerBodyTargets,
+      goalBodyTarget: ownerGoalBodyTarget,
       maintainAfterGoal: true,
       holdStart: '2026-08-14',
       holdEnd,

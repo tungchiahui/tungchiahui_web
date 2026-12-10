@@ -152,7 +152,7 @@ test('owner health center filters workouts, records food and holds a 30-day logi
 test.describe('touch health charts', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
 
-  test('loads yesterday despite today having samples and inspects curves with touch and keyboard', async ({
+  test('loads today and lets you inspect historical curves with touch and keyboard', async ({
     page,
   }) => {
     await page.goto('/health')
@@ -170,8 +170,10 @@ test.describe('touch health charts', () => {
       .locator('option')
       .evaluateAll((options) => options.map((option) => option.textContent ?? ''))
     expect(availableDates).toHaveLength(3)
-    const [earlier, yesterday] = availableDates
-    await expect(heartDate).toHaveValue(yesterday ?? '')
+    const [earlier, yesterday, today] = availableDates
+    await expect(heartDate).toHaveValue(today ?? '')
+    await expect(timeline).toContainText('80–80 bpm')
+    await heartDate.selectOption(yesterday ?? '')
     await expect(timeline).toContainText('70–76 bpm')
 
     await curve.tap({ position: { x: 155, y: 60 } })
@@ -202,6 +204,14 @@ test.describe('touch health charts', () => {
     await heartDate.selectOption(earlier ?? '')
     await expect(timeline).toContainText('65–65 bpm')
     await expect(timeSlider).toBeHidden()
+    await page.route(
+      (url) =>
+        url.pathname === '/api/ops/health/activity' && url.searchParams.get('heartDate') === today,
+      (route) => route.fulfill({ json: { points: [] } }),
+    )
+    await heartDate.selectOption(today ?? '')
+    await expect(heartDate).toHaveValue(today ?? '')
+    await expect(timeline).toContainText('今天暂未同步心率。')
     const sleep = page.getByRole('region', { name: '每日睡眠时长', exact: true })
     await sleep.getByRole('img', { name: '每日睡眠时长', exact: true }).locator('circle').tap()
     await expect(sleep.getByTestId('health-chart-tooltip')).toContainText(/7.*小时/)

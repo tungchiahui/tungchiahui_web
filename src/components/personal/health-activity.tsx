@@ -722,7 +722,7 @@ function HeartTimeline({ date, points }: { date: string; points: HeartPoint[] })
   )
 }
 
-function DailyHeartTimeline({ date }: { date: string }) {
+function DailyHeartTimeline({ date, isToday }: { date: string; isToday: boolean }) {
   const t = useTranslations('HealthActivity')
   const [result, setResult] = useState<HeartPoint[] | 'failed'>()
   const [request, setRequest] = useState({ date })
@@ -755,6 +755,8 @@ function DailyHeartTimeline({ date }: { date: string }) {
         </Button>
       </p>
     )
+  if (result?.length === 0 && isToday)
+    return <p className="mt-3 text-sm text-muted-foreground">{t('heartTodayEmpty')}</p>
   if (result) return <HeartTimeline date={date} points={result} />
   return (
     <p role="status" className="mt-3 text-sm">
@@ -772,10 +774,8 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
   const heartId = useId()
   const dates = daySpan(summary.today, range)
   const heartDays = new Map(summary.heartRate.map((entry) => [entry.date, entry]))
-  const heartDates = dates.filter((date) => heartDays.has(date))
-  const yesterday = shiftDay(summary.today, -1)
-  const defaultHeartDate = heartDays.has(yesterday) ? yesterday : heartDates.at(-1)
-  const heartDate = heartDates.includes(chosenHeartDate) ? chosenHeartDate : defaultHeartDate
+  const heartDates = dates.filter((date) => date === summary.today || heartDays.has(date))
+  const heartDate = heartDates.includes(chosenHeartDate) ? chosenHeartDate : summary.today
   const sleeping = new Map(summary.sleep.map((entry) => [entry.date, entry]))
   const steps = new Map(summary.steps.map((entry) => [entry.date, entry]))
   const selectedSleepDate =
@@ -824,34 +824,29 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
           { label: t('minimumBpm'), color: 'var(--health-heart-low)', dashed: true },
           { label: t('maximumBpm'), color: heartColor },
         ]}
-        selection={{ date: heartDate ?? '', onChange: setHeartDate, recordedOnly: true }}
+        selection={{ date: heartDate, onChange: setHeartDate, dates: heartDates }}
         unit="bpm"
       />
       <section className="mt-6 border-t pt-4" aria-label={t('heartTimeline')}>
         <h4 className="font-medium">{t('heartTimeline')}</h4>
-        {heartDate ? (
-          <>
-            <label
-              htmlFor={heartId}
-              className="mt-2 inline-flex flex-wrap items-center gap-2 text-sm"
-            >
-              {t('chartDate')}
-              <select
-                id={heartId}
-                className={cn(fieldClass, 'min-h-11 w-auto')}
-                value={heartDate}
-                onChange={(event) => setHeartDate(event.target.value)}
-              >
-                {heartDates.map((date) => (
-                  <option key={date}>{date}</option>
-                ))}
-              </select>
-            </label>
-            <DailyHeartTimeline key={heartDate} date={heartDate} />
-          </>
-        ) : (
-          <p className="mt-2 text-muted-foreground text-sm">{t('noData')}</p>
-        )}
+        <label htmlFor={heartId} className="mt-2 inline-flex flex-wrap items-center gap-2 text-sm">
+          {t('chartDate')}
+          <select
+            id={heartId}
+            className={cn(fieldClass, 'min-h-11 w-auto')}
+            value={heartDate}
+            onChange={(event) => setHeartDate(event.target.value)}
+          >
+            {heartDates.map((date) => (
+              <option key={date}>{date}</option>
+            ))}
+          </select>
+        </label>
+        <DailyHeartTimeline
+          key={heartDate}
+          date={heartDate}
+          isToday={heartDate === summary.today}
+        />
       </section>
       <section className="mt-6 border-t pt-4" aria-label={t('sleep')}>
         <h4 className="font-medium">{t('sleep')}</h4>

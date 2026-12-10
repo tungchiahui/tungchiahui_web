@@ -4,9 +4,11 @@ import { useLocale, useTranslations } from 'next-intl'
 import { useState } from 'react'
 import type { BodyTargetPlan, Measurement } from '@/health/contracts'
 import { displayMetricDefinitions } from '@/health/display-metrics'
-import { bodyTargetMetrics } from '@/health/plan'
+import { bodyTargetMetrics, bodyTargetMilestones, bodyTargetValue } from '@/health/plan'
 import { metricSeries } from '@/health/trends'
 import { panelClass } from './tracker-toolbar'
+
+const summaryMetrics = ['weight', 'bodyFat', 'fatMass', 'leanMass', 'bmi'] as const
 
 export function HealthTargetTable({
   targets,
@@ -28,7 +30,8 @@ export function HealthTargetTable({
   const dates = [
     ...(targets.baselineDate ? [{ date: targets.baselineDate }] : []),
     ...targets.points,
-  ]
+    ...bodyTargetMilestones(targets.points),
+  ].sort((left, right) => left.date.localeCompare(right.date))
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
   const signed = new Intl.NumberFormat(locale, {
     maximumFractionDigits: 2,
@@ -55,7 +58,7 @@ export function HealthTargetTable({
               <th scope="col" className="px-3 py-2">
                 {t('bodyTargets.date')}
               </th>
-              {bodyTargetMetrics.slice(0, 4).map((key) => (
+              {summaryMetrics.map((key) => (
                 <th key={key} scope="col" className="px-3 py-2">
                   {t(`metrics.${key}`)}
                 </th>
@@ -63,36 +66,52 @@ export function HealthTargetTable({
             </tr>
           </thead>
           <tbody>
-            {dates.map((point) => (
-              <tr key={point.date} className="border-b last:border-0">
-                <th scope="row" className="px-3 py-2 font-normal">
-                  <button
-                    type="button"
-                    className="text-primary underline underline-offset-4"
-                    aria-expanded={selectedDay === point.date}
-                    aria-controls="body-target-detail"
-                    onClick={() =>
-                      setSelectedDate(selectedDay === point.date ? undefined : point.date)
-                    }
-                  >
+            {dates.map((point) =>
+              'threshold' in point ? (
+                <tr key={`${point.date}-${point.metric}`} className="border-b bg-emerald-500/10">
+                  <th scope="row" className="px-3 py-2 font-medium tabular-nums">
                     {point.date}
-                  </button>
-                  {point.date === targets.baselineDate && (
-                    <span className="ml-2 text-muted-foreground">{t('bodyTargets.baseline')}</span>
-                  )}
-                </th>
-                {bodyTargetMetrics.slice(0, 4).map((key) => {
-                  const value = 'weight' in point ? point[key] : observed(key, point.date)
-                  return (
-                    <td key={key} className="px-3 py-2 tabular-nums">
-                      {value === undefined
-                        ? '—'
-                        : `${number.format(value)} ${t(key === 'bodyFat' ? 'units.percent' : 'units.kg')}`}
-                    </td>
-                  )
-                })}
-              </tr>
-            ))}
+                  </th>
+                  <td colSpan={summaryMetrics.length} className="px-3 py-2">
+                    {t(`bodyTargets.milestones.${point.metric}`, {
+                      weight: number.format(point.weight),
+                    })}
+                  </td>
+                </tr>
+              ) : (
+                <tr key={point.date} className="border-b last:border-0">
+                  <th scope="row" className="px-3 py-2 font-normal">
+                    <button
+                      type="button"
+                      className="text-primary underline underline-offset-4"
+                      aria-expanded={selectedDay === point.date}
+                      aria-controls="body-target-detail"
+                      onClick={() =>
+                        setSelectedDate(selectedDay === point.date ? undefined : point.date)
+                      }
+                    >
+                      {point.date}
+                    </button>
+                    {point.date === targets.baselineDate && (
+                      <span className="ml-2 text-muted-foreground">
+                        {t('bodyTargets.baseline')}
+                      </span>
+                    )}
+                  </th>
+                  {summaryMetrics.map((key) => {
+                    const value = 'weight' in point ? point[key] : observed(key, point.date)
+                    return (
+                      <td key={key} className="px-3 py-2 tabular-nums">
+                        {value === undefined ? '—' : number.format(value)}
+                        {value !== undefined &&
+                          key !== 'bmi' &&
+                          ` ${t(key === 'bodyFat' ? 'units.percent' : 'units.kg')}`}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
       </div>
@@ -124,9 +143,12 @@ export function HealthTargetTable({
                 const suffix = t(`units.${unit}`)
                 const deltaSuffix = unit === 'percent' ? t('units.percentagePoints') : suffix
                 const actual = observed(key, selectedDay)
-                const baseline =
-                  legacyBaseline?.[key] ?? (baselineDate ? observed(key, baselineDate) : undefined)
-                const target = selected?.[key]
+                const baseline = legacyBaseline
+                  ? bodyTargetValue(legacyBaseline, key)
+                  : baselineDate
+                    ? observed(key, baselineDate)
+                    : undefined
+                const target = selected && bodyTargetValue(selected, key)
                 return (
                   <tr key={key} className="border-b tabular-nums last:border-0">
                     <th scope="row" className="px-3 py-2 font-normal">
