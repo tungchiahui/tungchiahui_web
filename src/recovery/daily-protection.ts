@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { listRecoveryBackups } from '../control-plane/control-state'
+import type { AssetBackupProgress } from '../storage/asset-backup'
+import { isAssetBackupYieldError } from '../storage/asset-backup'
 import { parseAssetStorageConfiguration } from '../storage/configuration'
 import type { ObjectStorage } from '../storage/contracts'
 import { executeAssetBackup } from '../storage/production-asset-backup'
@@ -52,6 +54,17 @@ export const dailyProtectionProgressSchema = z
     controlState: controlSchema.optional(),
     assets: assetsSchema.optional(),
     health: healthSchema.optional(),
+    assetsProgress: z
+      .object({
+        checked: z.number().int().nonnegative(),
+        copied: z.number().int().nonnegative(),
+        sourceObjects: z.number().int().nonnegative(),
+        sourceUnavailable: z.number().int().nonnegative(),
+        unchanged: z.number().int().nonnegative(),
+        updated: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
     failedComponent: z
       .enum(['database', 'controlState', 'assets', 'health', 'manifest'])
       .optional(),
@@ -69,14 +82,15 @@ type ManifestComponents = Required<
   Pick<DailyProtectionProgress, 'database' | 'controlState' | 'assets'>
 > &
   Pick<DailyProtectionProgress, 'health'>
-
 export type DailyProtectionServices = Readonly<{
   findExistingDatabase: (
     target: DailyProtectionTarget,
   ) => Promise<z.infer<typeof databaseSchema> | null>
   database: (target: DailyProtectionTarget) => Promise<z.infer<typeof databaseSchema>>
   controlState: () => Promise<z.infer<typeof controlSchema>>
-  assets: () => Promise<z.infer<typeof assetsSchema>>
+  assets: (
+    onProgress?: (progress: AssetBackupProgress) => void,
+  ) => Promise<z.infer<typeof assetsSchema>>
   health: (
     target: DailyProtectionTarget,
     verifyLease: () => void,
@@ -86,6 +100,18 @@ export type DailyProtectionServices = Readonly<{
     result: ManifestComponents,
   ) => Promise<{ key: string; sha256: string }>
 }>
+
+export class DailyProtectionYieldError extends Error {
+  override readonly name = 'DailyProtectionYieldError'
+
+  constructor() {
+    super('Daily protection yielded so a pending deployment can proceed')
+  }
+}
+
+export function isDailyProtectionYieldError(error: unknown) {
+  return error instanceof DailyProtectionYieldError || isAssetBackupYieldError(error)
+}
 
 function hongKongDate(input: string) {
   return new Intl.DateTimeFormat('en-CA', {
@@ -152,9 +178,16 @@ export async function replicateDailyProtectionManifest(
   return { key: manifest.key, sha256: manifest.sha256 }
 }
 
+export type DailyProtectionServiceOptions = Readonly<{
+  assetDeadline?: Date
+  assetRequestTimeoutMilliseconds?: number
+  shouldYield?: () => boolean
+}>
+
 export function createDailyProtectionServices(
   configuration: RecoveryConfiguration,
   environment: Readonly<Record<string, string | undefined>>,
+  options: DailyProtectionServiceOptions = {},
 ): DailyProtectionServices {
   const source = parseAssetStorageConfiguration(environment)
   if (
@@ -209,8 +242,16 @@ export function createDailyProtectionServices(
         sha256: result.artifact.encryptedSha256,
       })
     },
-    async assets() {
-      const report = await executeAssetBackup(source, configuration.offsite, { execute: true })
+    async assets(onProgress) {
+      const report = await executeAssetBackup(source, configuration.offsite, {
+        execute: true,
+        ...(options.assetDeadline === undefined ? {} : { deadline: options.assetDeadline }),
+        ...(options.assetRequestTimeoutMilliseconds === undefined
+          ? {}
+          : { requestTimeoutMilliseconds: options.assetRequestTimeoutMilliseconds }),
+        ...(options.shouldYield === undefined ? {} : { shouldYield: options.shouldYield }),
+        ...(onProgress === undefined ? {} : { onProgress }),
+      })
       if (report.sourceUnavailable > 0 || !report.manifestKey || !report.manifestSha256) {
         throw new Error('Asset backup did not verify every source object and its manifest')
       }
@@ -248,6 +289,7 @@ export async function runDailyProtection(
   services: DailyProtectionServices,
   checkpoint: (progress: DailyProtectionProgress) => void,
   beforeComponent: () => void = () => {},
+  shouldYield: () => boolean = () => false,
 ) {
   const validated = z
     .object({
@@ -262,43 +304,66 @@ export async function runDailyProtection(
     progress = dailyProtectionProgressSchema.parse(value)
     checkpoint(progress)
   }
-  try {
+  const begin = () => {
+    // Renew the lease before checking whether a deployment is waiting. A
+    // deployment queued behind this operation must not inherit a stale lease.
     beforeComponent()
+    if (shouldYield()) throw new DailyProtectionYieldError()
+  }
+  try {
+    begin()
     const database =
       progress.database ??
       (await services.findExistingDatabase(validated)) ??
       (await services.database(validated))
     update({ ...progress, database, failedComponent: undefined })
   } catch (error: unknown) {
-    update({ ...progress, failedComponent: 'database' })
+    if (!isDailyProtectionYieldError(error)) update({ ...progress, failedComponent: 'database' })
     throw error
   }
   try {
-    beforeComponent()
+    begin()
     const controlState = progress.controlState ?? (await services.controlState())
     update({ ...progress, controlState, failedComponent: undefined })
   } catch (error: unknown) {
-    update({ ...progress, failedComponent: 'controlState' })
+    if (!isDailyProtectionYieldError(error))
+      update({ ...progress, failedComponent: 'controlState' })
     throw error
   }
   try {
-    beforeComponent()
-    const assets = progress.assets ?? (await services.assets())
-    update({ ...progress, assets, failedComponent: undefined })
+    begin()
+    const assets =
+      progress.assets ??
+      (await services.assets((assetProgress) => {
+        update({
+          ...progress,
+          assetsProgress: {
+            checked: assetProgress.checked,
+            copied: assetProgress.copied,
+            sourceObjects: assetProgress.sourceObjects,
+            sourceUnavailable: assetProgress.sourceUnavailable,
+            unchanged: assetProgress.unchanged,
+            updated: assetProgress.updated,
+          },
+        })
+      }))
+    update({ ...progress, assets, assetsProgress: undefined, failedComponent: undefined })
   } catch (error: unknown) {
+    if (isDailyProtectionYieldError(error)) throw new DailyProtectionYieldError()
     update({ ...progress, failedComponent: 'assets' })
     throw error
   }
   try {
-    beforeComponent()
+    begin()
     const health = progress.health ?? (await services.health(validated, beforeComponent))
     update({ ...progress, health, failedComponent: undefined })
   } catch (error: unknown) {
+    if (isDailyProtectionYieldError(error)) throw new DailyProtectionYieldError()
     update({ ...progress, failedComponent: 'health' })
     throw error
   }
   try {
-    beforeComponent()
+    begin()
     if (!progress.database || !progress.controlState || !progress.assets || !progress.health)
       throw new Error('Daily protection components are incomplete')
     const manifest = await services.manifest(validated, {
@@ -311,10 +376,11 @@ export async function runDailyProtection(
       ...progress,
       manifestKey: manifest.key,
       manifestSha256: manifest.sha256,
+      assetsProgress: undefined,
       failedComponent: undefined,
     })
   } catch (error: unknown) {
-    update({ ...progress, failedComponent: 'manifest' })
+    if (!isDailyProtectionYieldError(error)) update({ ...progress, failedComponent: 'manifest' })
     throw error
   }
   return progress

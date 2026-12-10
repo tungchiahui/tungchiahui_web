@@ -1,19 +1,40 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 
-import type { ObjectStorage, PutStorageObject, StorageObject } from '../../src/storage/contracts'
+import type {
+  ObjectStorage,
+  PutStorageObject,
+  StorageObject,
+  StorageObjectDescriptor,
+} from '../../src/storage/contracts'
 import { StorageObjectNotFoundError } from '../../src/storage/contracts'
-import { backupAssets } from '../../tools/storage/asset-backup'
+import {
+  AssetBackupDeadlineError,
+  AssetBackupYieldError,
+  backupAssets,
+} from '../../tools/storage/asset-backup'
 import { parseAssetBackupConfiguration } from '../../tools/storage/asset-backup-configuration'
 
+type StoredObject = Readonly<{
+  body: Uint8Array
+  contentType: string
+  metadata: Readonly<Record<string, string>>
+}>
+
+const fixedLastModified = '2026-09-07T00:00:00.000Z'
+
 class MemoryStorage implements ObjectStorage {
-  readonly objects = new Map<string, Readonly<{ body: Uint8Array; contentType: string }>>()
+  readonly objects = new Map<string, StoredObject>()
   readonly deleted: string[] = []
+  gets = 0
+  heads = 0
 
   constructor(initial: Readonly<Record<string, string>>) {
     for (const [key, value] of Object.entries(initial)) {
       this.objects.set(key, {
         body: new TextEncoder().encode(value),
         contentType: 'text/plain',
+        metadata: {},
       })
     }
   }
@@ -24,6 +45,7 @@ class MemoryStorage implements ObjectStorage {
   }
 
   async getObject(key: string): Promise<StorageObject> {
+    this.gets += 1
     const object = this.objects.get(key)
     if (!object) throw new StorageObjectNotFoundError(key)
     return {
@@ -35,25 +57,49 @@ class MemoryStorage implements ObjectStorage {
       }),
       contentLength: object.body.byteLength,
       contentType: object.contentType,
-      metadata: {},
+      etag: this.etag(object.body),
+      metadata: object.metadata,
     }
   }
 
   async headObject(key: string) {
+    this.heads += 1
     const object = this.objects.get(key)
     if (!object) throw new StorageObjectNotFoundError(key)
-    return { contentLength: object.body.byteLength, metadata: {} }
+    return {
+      contentLength: object.body.byteLength,
+      contentType: object.contentType,
+      etag: this.etag(object.body),
+      metadata: object.metadata,
+    }
   }
 
   async listObjects(prefix: string) {
     return [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort()
   }
 
+  async listObjectDescriptors(prefix: string): Promise<readonly StorageObjectDescriptor[]> {
+    return [...this.objects.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, object]) => ({
+        etag: this.etag(object.body),
+        key,
+        lastModified: fixedLastModified,
+        size: object.body.byteLength,
+      }))
+      .sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+  }
+
   async putObject(object: PutStorageObject) {
     const body =
       typeof object.body === 'string' ? new TextEncoder().encode(object.body) : object.body
-    this.objects.set(object.key, { body, contentType: object.contentType })
-    return { metadata: object.metadata ?? {} }
+    const metadata = object.metadata ?? {}
+    this.objects.set(object.key, { body, contentType: object.contentType, metadata })
+    return { metadata }
+  }
+
+  private etag(body: Uint8Array) {
+    return createHash('sha256').update(body).digest('hex')
   }
 }
 
@@ -61,6 +107,22 @@ class StaleListingStorage extends MemoryStorage {
   override async listObjects(prefix: string) {
     return [...(await super.listObjects(prefix)), 'tungwebsite/listed-but-missing.txt'].sort()
   }
+
+  override async listObjectDescriptors(prefix: string) {
+    return [
+      ...(await super.listObjectDescriptors(prefix)),
+      {
+        etag: `stale-${fixedLastModified}`,
+        key: 'tungwebsite/listed-but-missing.txt',
+        lastModified: fixedLastModified,
+        size: 7,
+      },
+    ].sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0))
+  }
+}
+
+function expectOnlyProgressDeletion(target: MemoryStorage) {
+  expect(target.deleted.filter((key) => key !== 'asset-backups/progress.json')).toEqual([])
 }
 
 describe('asset backup', () => {
@@ -87,7 +149,7 @@ describe('asset backup', () => {
     expect(configuration.target.forcePathStyle).toBe(false)
   })
 
-  it('copies missing and changed objects, verifies writes, and preserves target-only objects', async () => {
+  it('copies assets while excluding the database backup and control-state namespaces', async () => {
     const source = new MemoryStorage({
       'backups/database-backups/current/manifest.json': 'encrypted-recovery-manifest',
       'libs/same.txt': 'same',
@@ -107,16 +169,16 @@ describe('asset backup', () => {
     })
 
     expect(report).toMatchObject({
-      copied: 2,
-      listedSourceObjects: 4,
-      preservedTargetOnly: 2,
-      sourceObjects: 4,
+      copied: 1,
+      listedSourceObjects: 3,
+      preservedTargetOnly: 1,
+      sourceObjects: 3,
       sourceUnavailable: 0,
       unchanged: 1,
       updated: 1,
-      verifiedWrites: 3,
+      verifiedWrites: 2,
     })
-    expect(target.deleted).toEqual([])
+    expectOnlyProgressDeletion(target)
     expect(new TextDecoder().decode(target.objects.get('libs/old-only.txt')?.body)).toBe(
       'preserved',
     )
@@ -125,8 +187,96 @@ describe('asset backup', () => {
     )
     expect(report.manifestKey).toMatch(/^asset-backups\/manifests\//u)
     expect(target.objects.has('asset-backups/latest.json')).toBe(true)
-    expect(target.objects.has('backups/database-backups/current/manifest.json')).toBe(true)
+    // The recovery repository is mirrored by the recovery engine, never by the asset mirror.
+    expect(target.objects.has('backups/database-backups/current/manifest.json')).toBe(false)
     expect(target.objects.has('backups/control-state/production/latest.json')).toBe(true)
+  })
+
+  it('reuses a verified manifest and listing metadata without re-reading asset bodies', async () => {
+    const source = new MemoryStorage({
+      'tungwebsite/a.txt': 'a',
+      'tungwebsite/b.txt': 'b',
+    })
+    const target = new MemoryStorage({})
+    await backupAssets(source, target, { execute: true })
+    source.gets = 0
+    source.heads = 0
+    target.gets = 0
+    target.heads = 0
+
+    const report = await backupAssets(source, target, { execute: true })
+
+    expect(report).toMatchObject({
+      copied: 0,
+      resumedObjects: 0,
+      reusedManifestObjects: 2,
+      unchanged: 2,
+      updated: 0,
+      verifiedWrites: 0,
+    })
+    expect(source.gets).toBe(0)
+    expect(source.heads).toBe(0)
+    // latest.json + manifest load, two verified read-backs, and the absent
+    // progress checkpoint probe.
+    expect(target.gets).toBe(5)
+    expect(target.heads).toBe(2)
+  })
+
+  it('yields at a checkpoint and resumes without recopying verified objects', async () => {
+    const source = new MemoryStorage({
+      'tungwebsite/a.txt': 'a',
+      'tungwebsite/b.txt': 'b',
+      'tungwebsite/c.txt': 'c',
+      'tungwebsite/d.txt': 'd',
+    })
+    const target = new MemoryStorage({})
+    let checks = 0
+
+    await expect(
+      backupAssets(source, target, {
+        concurrency: 1,
+        execute: true,
+        progressIntervalObjects: 1,
+        shouldYield: () => {
+          checks += 1
+          return checks === 3
+        },
+      }),
+    ).rejects.toBeInstanceOf(AssetBackupYieldError)
+
+    const progress = JSON.parse(
+      new TextDecoder().decode(target.objects.get('asset-backups/progress.json')?.body),
+    ) as { objects: readonly unknown[] }
+    expect(progress.objects).toHaveLength(2)
+
+    const resumed = await backupAssets(source, target, {
+      concurrency: 1,
+      execute: true,
+      progressIntervalObjects: 1,
+    })
+    expect(resumed.resumedObjects).toBe(2)
+    expect(resumed.copied + resumed.updated + resumed.unchanged).toBe(4)
+    expect(resumed.sourceObjects).toBe(4)
+  })
+
+  it('stops at its deadline and leaves a resumable checkpoint', async () => {
+    const source = new MemoryStorage({
+      'tungwebsite/a.txt': 'a',
+      'tungwebsite/b.txt': 'b',
+      'tungwebsite/c.txt': 'c',
+    })
+    const target = new MemoryStorage({})
+
+    await expect(
+      backupAssets(source, target, {
+        concurrency: 1,
+        deadline: new Date(Date.now() - 1),
+        execute: true,
+        progressIntervalObjects: 1,
+      }),
+    ).rejects.toBeInstanceOf(AssetBackupDeadlineError)
+
+    expect(target.objects.has('asset-backups/progress.json')).toBe(true)
   })
 
   it('reports a dry run without mutating the target', async () => {
@@ -176,6 +326,6 @@ describe('asset backup', () => {
     expect(
       new TextDecoder().decode(target.objects.get('tungwebsite/listed-but-missing.txt')?.body),
     ).toBe('old-backup')
-    expect(target.deleted).toEqual([])
+    expectOnlyProgressDeletion(target)
   })
 })

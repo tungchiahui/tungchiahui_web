@@ -191,6 +191,36 @@ describe('audited server publication pull', () => {
       gitSha: publication.gitSha,
     })
   })
+  it('creates a deployment while daily protection is still queued', async () => {
+    const { settings, path } = fixture()
+    setReleasePullEnabled(path, true)
+    createInfrastructureOperation(
+      path,
+      {
+        operationType: 'recovery',
+        reason: 'Queued daily protection',
+        target: {
+          action: 'daily-protection',
+          databaseBackupType: 'diff',
+          date: '2026-12-10',
+          environment: 'production',
+        },
+      },
+      actor,
+      'daily-protection:queued',
+    )
+
+    await pollPublishedRelease(settings, github())
+
+    const operations = listInfrastructureOperations(path)
+    expect(operations.map((operation) => operation.operationType).sort()).toEqual([
+      'deploy',
+      'recovery',
+    ])
+    expect(
+      operations.find((operation) => operation.operationType === 'deploy')?.target,
+    ).toMatchObject({ gitSha: publication.gitSha })
+  })
   it('defers to an existing recovery operation and records bounded read failures', async () => {
     const { settings, path } = fixture()
     setReleasePullEnabled(path, true)

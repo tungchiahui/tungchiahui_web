@@ -11,6 +11,7 @@ import {
   ControlStateConflictError,
   ControlStateLeaseError,
   checkpointControlState,
+  checkpointDailyProtectionOperation,
   claimNextInfrastructureOperation,
   consumeControlNonce,
   createInfrastructureOperation,
@@ -26,6 +27,7 @@ import {
   recordRecoveryBackup,
   retireRecoveryBackup,
   startInfrastructureOperation,
+  yieldDailyProtectionOperation,
 } from '../../src/control-plane/control-state'
 import { deploymentAttemptIdentity } from '../../tools/deployment/control-client'
 
@@ -484,5 +486,61 @@ describe('control-state SQLite engine', () => {
     expect(() => assertAuditAppendOnly(path)).toThrow('append-only')
     initializeControlState(path, 'test')
     expect(listControlAuditEvents(path, operation.id)).toEqual(events)
+  })
+
+  it('yields running daily protection without discarding completed checkpoints', () => {
+    const path = statePath()
+    initializeControlState(path, 'production')
+    const operation = createInfrastructureOperation(
+      path,
+      {
+        operationType: 'recovery',
+        reason: 'Daily protection yield test',
+        target: {
+          action: 'daily-protection',
+          databaseBackupType: 'diff',
+          date: '2026-12-10',
+          environment: 'production',
+        },
+      },
+      actor,
+      'daily-protection:yield',
+    ).operation
+    const claimed = claimNextInfrastructureOperation(
+      path,
+      'deploy-agent:recovery',
+      3600,
+      new Date(),
+      ['recovery', 'restore'],
+    )
+    if (!claimed) throw new Error('Missing daily protection operation')
+    const lease = { fencingToken: claimed.fencingToken, leaseOwner: 'deploy-agent:recovery' }
+    startInfrastructureOperation(path, claimed.id, lease)
+    checkpointDailyProtectionOperation(path, claimed.id, lease, 'control-state-verified', {
+      controlState: {
+        status: 'completed',
+        objectKey: 'backups/control-state/test.age',
+        sha256: 'a'.repeat(64),
+      },
+    })
+
+    const yielded = yieldDailyProtectionOperation(path, claimed.id, lease)
+
+    expect(yielded).toMatchObject({
+      phase: 'resume-queued',
+      leaseExpiresAt: null,
+      leaseOwner: null,
+      status: 'queued',
+    })
+    expect(yielded.result).toEqual({
+      controlState: {
+        status: 'completed',
+        objectKey: 'backups/control-state/test.age',
+        sha256: 'a'.repeat(64),
+      },
+    })
+    expect(listControlAuditEvents(path, operation.id).map((event) => event.eventType)).toContain(
+      'daily_protection_yielded',
+    )
   })
 })

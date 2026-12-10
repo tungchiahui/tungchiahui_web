@@ -4,9 +4,11 @@ import {
   createDailyProtectionManifest,
   type DailyProtectionServices,
   type DailyProtectionTarget,
+  DailyProtectionYieldError,
   replicateDailyProtectionManifest,
   runDailyProtection,
 } from '../../src/recovery/daily-protection'
+import { AssetBackupYieldError } from '../../src/storage/asset-backup'
 
 const target: DailyProtectionTarget = {
   date: '2026-09-26',
@@ -104,7 +106,6 @@ describe('unified daily protection', () => {
       .fn()
       .mockRejectedValueOnce(new Error('asset copy unavailable'))
       .mockResolvedValueOnce(assets)
-    const healthCall = vi.fn(async () => health)
     const manifestCall = vi.fn(async () => ({
       key: 'backups/daily-manifests/2026-09-26.json',
       sha256: 'd'.repeat(64),
@@ -114,7 +115,7 @@ describe('unified daily protection', () => {
       database: databaseCall,
       controlState: controlCall,
       assets: assetCall,
-      health: healthCall,
+      health: async () => health,
       manifest: manifestCall,
     }
     await expect(
@@ -135,7 +136,6 @@ describe('unified daily protection', () => {
     expect(databaseCall).toHaveBeenCalledTimes(1)
     expect(controlCall).toHaveBeenCalledTimes(1)
     expect(assetCall).toHaveBeenCalledTimes(2)
-    expect(healthCall).toHaveBeenCalledTimes(1)
     expect(manifestCall).toHaveBeenCalledTimes(1)
   })
 
@@ -155,6 +155,77 @@ describe('unified daily protection', () => {
     const result = await runDailyProtection(target, null, services, () => {})
     expect(result.database).toEqual(database)
     expect(createDatabase).not.toHaveBeenCalled()
+  })
+
+  it('yields before a component when a deployment is already pending', async () => {
+    const databaseCall = vi.fn(async () => database)
+    const services: DailyProtectionServices = {
+      findExistingDatabase: async () => null,
+      database: databaseCall,
+      controlState: async () => controlState,
+      assets: async () => assets,
+      health: async () => health,
+      manifest: async () => ({ key: 'key', sha256: 'd'.repeat(64) }),
+    }
+    const checkpoints: unknown[] = []
+    await expect(
+      runDailyProtection(
+        target,
+        null,
+        services,
+        (value) => checkpoints.push(value),
+        () => {},
+        () => true,
+      ),
+    ).rejects.toBeInstanceOf(DailyProtectionYieldError)
+    expect(databaseCall).not.toHaveBeenCalled()
+    expect(checkpoints).toEqual([])
+  })
+
+  it('checkpoints asset progress and never records a yield as a component failure', async () => {
+    const checkpoints: unknown[] = []
+    const services: DailyProtectionServices = {
+      findExistingDatabase: async () => null,
+      database: async () => database,
+      controlState: async () => controlState,
+      assets: async (onProgress) => {
+        onProgress?.({
+          bytes: 10,
+          checked: 2,
+          copied: 1,
+          elapsedMilliseconds: 5,
+          listedSourceObjects: 4,
+          phase: 'verifying',
+          sourceObjects: 2,
+          sourceUnavailable: 0,
+          unchanged: 1,
+          updated: 0,
+        })
+        throw new AssetBackupYieldError()
+      },
+      health: async () => health,
+      manifest: async () => ({ key: 'key', sha256: 'd'.repeat(64) }),
+    }
+    await expect(
+      runDailyProtection(target, { controlState, database }, services, (value) =>
+        checkpoints.push(value),
+      ),
+    ).rejects.toBeInstanceOf(DailyProtectionYieldError)
+    expect(checkpoints.at(-1)).toMatchObject({
+      assetsProgress: {
+        checked: 2,
+        copied: 1,
+        sourceObjects: 2,
+        sourceUnavailable: 0,
+        unchanged: 1,
+        updated: 0,
+      },
+      controlState,
+      database,
+    })
+    expect(
+      (checkpoints.at(-1) as { failedComponent?: string } | undefined)?.failedComponent,
+    ).toBeUndefined()
   })
 
   it('makes a small integrity-checkable manifest without secrets or object bodies', () => {

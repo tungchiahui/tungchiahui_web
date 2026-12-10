@@ -15,6 +15,7 @@ import {
   requeueDeploymentOperationForReconciliation,
   retireRecoveryBackup,
   startInfrastructureOperation,
+  yieldDailyProtectionOperation,
 } from '../../src/control-plane/control-state'
 import { parseDeploymentConfiguration } from '../../src/deployment/configuration'
 import { DockerDeploymentPlatform } from '../../src/deployment/docker-platform'
@@ -29,6 +30,7 @@ import { safeErrorAttributes } from '../../src/observability/telemetry'
 import { parseRecoveryConfiguration } from '../../src/recovery/configuration'
 import {
   createDailyProtectionServices,
+  isDailyProtectionYieldError,
   runDailyProtection,
 } from '../../src/recovery/daily-protection'
 import {
@@ -49,6 +51,18 @@ const configuration = z
     POSTGRES_CONTAINER_NAME: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,199}$/),
     RECOVERY_POLLING_ENABLED: z.enum(['true', 'false']).default('true'),
     SITE_RUNTIME_MODE: z.literal('production'),
+    TUNGCHIAHUI_DAILY_PROTECTION_ASSET_DEADLINE_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(60)
+      .max(21_600)
+      .default(1_800),
+    TUNGCHIAHUI_ASSET_BACKUP_REQUEST_TIMEOUT_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(600)
+      .default(120),
   })
   .parse(process.env)
 const recovery = parseRecoveryConfiguration(process.env)
@@ -105,7 +119,22 @@ async function changePostgresState(action: 'start' | 'stop') {
   }
 }
 
+/**
+ * Daily protection must never hold the host capability while a release is
+ * waiting. Deployments are claimed first, and a running protection yields at
+ * its next checkpoint so the queued deployment can proceed.
+ */
+function hasPendingDeployment(path: string) {
+  return (
+    listInfrastructureOperations(path, {
+      operationTypes: ['deploy', 'rollback'],
+      statuses: ['queued', 'claimed', 'running'],
+    }).length > 0
+  )
+}
+
 async function executeClaimedRecovery() {
+  if (hasPendingDeployment(configuration.CONTROL_STATE_PATH)) return false
   const claimed = claimNextInfrastructureOperation(
     configuration.CONTROL_STATE_PATH,
     'deploy-agent:recovery',
@@ -154,7 +183,15 @@ async function executeClaimedRecovery() {
             environment: target.environment,
           },
           claimed.result,
-          createDailyProtectionServices(recovery, process.env),
+          createDailyProtectionServices(recovery, process.env, {
+            assetDeadline: new Date(
+              Date.now() +
+                configuration.TUNGCHIAHUI_DAILY_PROTECTION_ASSET_DEADLINE_SECONDS * 1_000,
+            ),
+            assetRequestTimeoutMilliseconds:
+              configuration.TUNGCHIAHUI_ASSET_BACKUP_REQUEST_TIMEOUT_SECONDS * 1_000,
+            shouldYield: () => hasPendingDeployment(configuration.CONTROL_STATE_PATH),
+          }),
           (progress) => {
             renewLease()
             operationResult = progress
@@ -170,13 +207,16 @@ async function executeClaimedRecovery() {
                     ? 'health-verified'
                     : progress.assets
                       ? 'assets-verified'
-                      : progress.controlState
-                        ? 'control-state-verified'
-                        : 'database-verified',
+                      : progress.assetsProgress
+                        ? 'assets-running'
+                        : progress.controlState
+                          ? 'control-state-verified'
+                          : 'database-verified',
               progress,
             )
           },
           renewLease,
+          () => hasPendingDeployment(configuration.CONTROL_STATE_PATH),
         )
       } else if (claimed.target.action === 'backup') {
         const target = z
@@ -309,6 +349,25 @@ async function executeClaimedRecovery() {
       status: 'completed',
     })
   } catch (error: unknown) {
+    if (
+      claimed.operationType === 'recovery' &&
+      claimed.target.action === 'daily-protection' &&
+      isDailyProtectionYieldError(error)
+    ) {
+      try {
+        yieldDailyProtectionOperation(configuration.CONTROL_STATE_PATH, claimed.id, lease)
+        console.log(JSON.stringify({ event: 'daily_protection_yielded', operationId: claimed.id }))
+      } catch (yieldError: unknown) {
+        console.error(
+          JSON.stringify({
+            event: 'daily_protection_yield_failed',
+            message: safeErrorAttributes(yieldError).message,
+            operationId: claimed.id,
+          }),
+        )
+      }
+      return true
+    }
     const message = safeErrorAttributes(error).message
     finishInfrastructureOperation(configuration.CONTROL_STATE_PATH, claimed.id, lease, {
       errorSummary: message,
@@ -409,10 +468,10 @@ async function poll() {
     if (deployment.DEPLOYMENT_POLLING_ENABLED === 'true') reconcileInterruptedDeployments()
     reconcileInterruptedDailyProtection()
     while (true) {
-      const recovered =
-        configuration.RECOVERY_POLLING_ENABLED === 'true' ? await executeClaimedRecovery() : false
       const deployed =
         deployment.DEPLOYMENT_POLLING_ENABLED === 'true' ? await executeClaimedDeployment() : false
+      const recovered =
+        configuration.RECOVERY_POLLING_ENABLED === 'true' ? await executeClaimedRecovery() : false
       if (!recovered && !deployed) break
     }
   } finally {

@@ -3,6 +3,7 @@ import {
   claimNextInfrastructureOperation,
   createInfrastructureOperation,
   finishInfrastructureOperation,
+  type InfrastructureOperation,
   listInfrastructureOperations,
   startInfrastructureOperation,
 } from '../control-plane/control-state'
@@ -26,6 +27,15 @@ import { configuredTcr } from './tcr'
 
 // A new GHCR publication is visible before the independent TCR workflow starts.
 const mirrorPublicationGraceMilliseconds = 180_000
+
+/**
+ * Daily protection shares the host capability with deployment, but it must not
+ * prevent the release operation from being created. The protection engine
+ * yields at its next checkpoint once a deployment is queued.
+ */
+export function blocksReleaseCreation(operation: InfrastructureOperation) {
+  return !(operation.operationType === 'recovery' && operation.target.action === 'daily-protection')
+}
 
 export async function configureReleasePull(settings: HostSettings, owner: string) {
   const path = hostControlPath(settings)
@@ -62,7 +72,7 @@ export async function pollPublishedRelease(
   if (
     listInfrastructureOperations(path, {
       statuses: ['queued', 'claimed', 'running', 'needs-attention'],
-    }).length > 0
+    }).some(blocksReleaseCreation)
   )
     return
   writeReleasePull(path, { phase: 'checking' }, now)
@@ -174,8 +184,14 @@ export async function pollPublishedRelease(
       },
       now,
     )
-  } catch {
+  } catch (error: unknown) {
     writeReleasePull(path, { phase: 'publication-unavailable' }, now)
-    console.error(JSON.stringify({ event: 'release_publication_unavailable' }))
+    // Keep the diagnostic bounded: never echo a URL, token, or payload.
+    console.error(
+      JSON.stringify({
+        event: 'release_publication_unavailable',
+        reason: error instanceof Error ? error.name : 'unknown',
+      }),
+    )
   }
 }

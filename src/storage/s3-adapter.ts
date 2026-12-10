@@ -14,8 +14,10 @@ import {
   type ReadOnlyObjectStorage,
   type S3ConnectionConfiguration,
   type StorageObject,
+  type StorageObjectDescriptor,
   type StorageObjectMetadata,
   StorageObjectNotFoundError,
+  type StorageRequestOptions,
   storageMetadataSchema,
   storageObjectIdentifierSchema,
   storageObjectKeySchema,
@@ -23,6 +25,15 @@ import {
 } from './contracts'
 
 const directoryListConcurrency = 8
+
+function sendOptions(options: StorageRequestOptions | undefined) {
+  return options?.signal === undefined ? undefined : { abortSignal: options.signal }
+}
+
+function normalizeEtag(etag: string | undefined) {
+  const normalized = etag?.replaceAll('"', '').trim()
+  return normalized === undefined || normalized === '' ? undefined : normalized
+}
 
 function isMissingObject(error: unknown) {
   if (typeof error !== 'object' || error === null) return false
@@ -45,7 +56,7 @@ function metadataFromOutput(output: {
   Metadata?: Record<string, string> | undefined
 }): StorageObjectMetadata {
   const metadata = storageMetadataSchema.parse(output.Metadata ?? {})
-  const etag = output.ETag?.replaceAll('"', '').trim() === '' ? undefined : output.ETag
+  const etag = normalizeEtag(output.ETag)
   return Object.freeze({
     ...(output.CacheControl === undefined ? {} : { cacheControl: output.CacheControl }),
     ...(output.ContentLength === undefined ? {} : { contentLength: output.ContentLength }),
@@ -94,11 +105,12 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
     )
   }
 
-  async getObject(key: string): Promise<StorageObject> {
+  async getObject(key: string, options?: StorageRequestOptions): Promise<StorageObject> {
     const parsedKey = storageObjectKeySchema.parse(key)
     try {
       const output = await this.#client.send(
         new GetObjectCommand({ Bucket: this.#bucket, Key: parsedKey }),
+        sendOptions(options),
       )
       if (!output.Body) throw new Error('S3 response did not include an object body')
       return Object.freeze({
@@ -111,11 +123,12 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
     }
   }
 
-  async headObject(key: string): Promise<StorageObjectMetadata> {
+  async headObject(key: string, options?: StorageRequestOptions): Promise<StorageObjectMetadata> {
     const parsedKey = storageObjectKeySchema.parse(key)
     try {
       const output = await this.#client.send(
         new HeadObjectCommand({ Bucket: this.#bucket, Key: parsedKey }),
+        sendOptions(options),
       )
       return metadataFromOutput(output)
     } catch (error: unknown) {
@@ -124,9 +137,12 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
     }
   }
 
-  async listObjects(prefix: string) {
+  async listObjectDescriptors(
+    prefix: string,
+    options?: StorageRequestOptions,
+  ): Promise<readonly StorageObjectDescriptor[]> {
     const parsedPrefix = storageObjectPrefixSchema.parse(prefix)
-    const keys = new Set<string>()
+    const objects = new Map<string, StorageObjectDescriptor>()
     const directories = new Set([parsedPrefix])
     const pending = [parsedPrefix]
     // AList scans the full subtree before paginating a recursive request.
@@ -136,7 +152,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
       offset += batch.length
       await Promise.all(
         batch.map(async (directory) => {
-          await this.#listDirectory(directory, keys, (child) => {
+          await this.#listDirectory(directory, objects, options, (child) => {
             if (directories.has(child)) return
             directories.add(child)
             pending.push(child)
@@ -144,10 +160,24 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
         }),
       )
     }
-    return Object.freeze([...keys].sort())
+    return Object.freeze(
+      [...objects.values()].sort((left, right) =>
+        left.key < right.key ? -1 : left.key > right.key ? 1 : 0,
+      ),
+    )
   }
 
-  async #listDirectory(prefix: string, keys: Set<string>, visit: (prefix: string) => void) {
+  async listObjects(prefix: string, options?: StorageRequestOptions) {
+    const descriptors = await this.listObjectDescriptors(prefix, options)
+    return Object.freeze(descriptors.map((descriptor) => descriptor.key))
+  }
+
+  async #listDirectory(
+    prefix: string,
+    objects: Map<string, StorageObjectDescriptor>,
+    options: StorageRequestOptions | undefined,
+    visit: (prefix: string) => void,
+  ) {
     const tokens = new Set<string>()
     let continuationToken: string | undefined
 
@@ -159,6 +189,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
           Delimiter: '/',
           Prefix: prefix,
         }),
+        sendOptions(options),
       )
       for (const object of output.Contents ?? []) {
         if (object.Key === undefined) continue
@@ -170,10 +201,20 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
           object.Size === 0 &&
           !object.LastModified &&
           !object.ETag &&
-          (await this.#isVirtualDirectory(key))
+          (await this.#isVirtualDirectory(key, options))
         )
           continue
-        keys.add(key)
+        const etag = normalizeEtag(object.ETag)
+        const lastModified = object.LastModified?.toISOString()
+        objects.set(
+          key,
+          Object.freeze({
+            ...(etag === undefined ? {} : { etag }),
+            key,
+            ...(lastModified === undefined ? {} : { lastModified }),
+            size: object.Size ?? 0,
+          }),
+        )
       }
       for (const common of output.CommonPrefixes ?? []) {
         const key = storageObjectIdentifierSchema.parse(common.Prefix)
@@ -192,10 +233,13 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
     } while (continuationToken !== undefined)
   }
 
-  async #isVirtualDirectory(key: string) {
+  async #isVirtualDirectory(key: string, options: StorageRequestOptions | undefined) {
     // AList synthesizes the requested directory as a zero-byte entry in each shallow list.
     try {
-      await this.#client.send(new HeadObjectCommand({ Bucket: this.#bucket, Key: key }))
+      await this.#client.send(
+        new HeadObjectCommand({ Bucket: this.#bucket, Key: key }),
+        sendOptions(options),
+      )
       return false
     } catch (error: unknown) {
       if (isMissingObject(error)) return true
@@ -203,7 +247,10 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
     }
   }
 
-  async putObject(object: PutStorageObject): Promise<StorageObjectMetadata> {
+  async putObject(
+    object: PutStorageObject,
+    options?: StorageRequestOptions,
+  ): Promise<StorageObjectMetadata> {
     const key = storageObjectKeySchema.parse(object.key)
     const metadata = storageMetadataSchema.parse(object.metadata ?? {})
     const output = await this.#client.send(
@@ -215,9 +262,11 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
         Key: key,
         Metadata: metadata,
       }),
+      sendOptions(options),
     )
+    const etag = normalizeEtag(output.ETag)
     return Object.freeze({
-      ...(output.ETag === undefined ? {} : { etag: output.ETag }),
+      ...(etag === undefined ? {} : { etag }),
       metadata: Object.freeze(metadata),
     })
   }
@@ -234,16 +283,20 @@ export class S3ReadOnlyObjectStorageAdapter implements ReadOnlyObjectStorage {
     this.#delegate.destroy()
   }
 
-  getObject(key: string) {
-    return this.#delegate.getObject(key)
+  getObject(key: string, options?: StorageRequestOptions) {
+    return this.#delegate.getObject(key, options)
   }
 
-  headObject(key: string) {
-    return this.#delegate.headObject(key)
+  headObject(key: string, options?: StorageRequestOptions) {
+    return this.#delegate.headObject(key, options)
   }
 
-  listObjects(prefix: string) {
-    return this.#delegate.listObjects(prefix)
+  listObjectDescriptors(prefix: string, options?: StorageRequestOptions) {
+    return this.#delegate.listObjectDescriptors(prefix, options)
+  }
+
+  listObjects(prefix: string, options?: StorageRequestOptions) {
+    return this.#delegate.listObjects(prefix, options)
   }
 }
 

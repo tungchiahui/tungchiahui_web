@@ -77,6 +77,21 @@ export type StorageObject = StorageObjectMetadata &
     body: ReadableStream<Uint8Array>
   }>
 
+export type StorageRequestOptions = Readonly<{
+  signal?: AbortSignal
+}>
+
+/**
+ * Cheap listing metadata used to decide whether an object must be read again.
+ * Providers that cannot supply it simply omit `listObjectDescriptors`.
+ */
+export type StorageObjectDescriptor = Readonly<{
+  etag?: string
+  key: string
+  lastModified?: string
+  size: number
+}>
+
 export type PutStorageObject = Readonly<{
   body: string | Uint8Array
   cacheControl: string
@@ -86,14 +101,21 @@ export type PutStorageObject = Readonly<{
 }>
 
 export interface ReadOnlyObjectStorage {
-  getObject(key: string): Promise<StorageObject>
-  headObject(key: string): Promise<StorageObjectMetadata>
-  listObjects(prefix: string): Promise<readonly string[]>
+  getObject(key: string, options?: StorageRequestOptions): Promise<StorageObject>
+  headObject(key: string, options?: StorageRequestOptions): Promise<StorageObjectMetadata>
+  listObjectDescriptors?(
+    prefix: string,
+    options?: StorageRequestOptions,
+  ): Promise<readonly StorageObjectDescriptor[]>
+  listObjects(prefix: string, options?: StorageRequestOptions): Promise<readonly string[]>
 }
 
 export interface ObjectStorage extends ReadOnlyObjectStorage {
   deleteObject(key: string): Promise<void>
-  putObject(object: PutStorageObject): Promise<StorageObjectMetadata>
+  putObject(
+    object: PutStorageObject,
+    options?: StorageRequestOptions,
+  ): Promise<StorageObjectMetadata>
 }
 
 export class StorageConfigurationError extends Error {

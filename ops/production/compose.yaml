@@ -357,6 +357,8 @@ services:
       SITE_BASE_URL: ${SITE_BASE_URL:?site base URL is required}
       SITE_REVALIDATION_SECRET: ${SITE_REVALIDATION_SECRET:?revalidation secret is required}
       SITE_RUNTIME_MODE: production
+      TUNGCHIAHUI_ASSET_BACKUP_REQUEST_TIMEOUT_SECONDS: ${TUNGCHIAHUI_ASSET_BACKUP_REQUEST_TIMEOUT_SECONDS:-120}
+      TUNGCHIAHUI_DAILY_PROTECTION_ASSET_DEADLINE_SECONDS: ${TUNGCHIAHUI_DAILY_PROTECTION_ASSET_DEADLINE_SECONDS:-1800}
       WEB_DATABASE_URL: ${WEB_DATABASE_URL:?web database URL is required}
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8081/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]

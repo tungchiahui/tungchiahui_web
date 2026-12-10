@@ -53,7 +53,8 @@ Retention 基线由 `ops/production/pgbackrest.conf` 固定：保留 2 个 Full�
 
 Deploy-agent 顺序执行 Database → Control-state → Assets → Health JSON → Daily Manifest。数据库继续
 pgBackRest/check/verify 和 AList/R2 逐对象完整验证。Control-state 继续 age Snapshot 双副本。
-Assets 直接调用现有 Mirror Service，保留 R2-only 对象，无 DELETE。健康数据导出使用
+Assets 直接调用现有 Mirror Service，保留 R2-only 对象，无 DELETE；日常运行复用已验证 Manifest
+与 Listing Metadata，只对新增/变化/缺失对象读取 Body，并在组件内定期写入可续传进度。健康数据导出使用
 [ADR 0038](../decisions/0038-health-json-export-and-daily-backup.md)，age 密文写入两端
 `backups/health/health-YYYY-MM-DD.json.age`。每日 Manifest 记录该对象的 Key 和完整 SHA-256。
 最终 Manifest 写入两端
@@ -64,6 +65,13 @@ Assets 直接调用现有 Mirror Service，保留 R2-only 对象，无 DELETE。
 Operation；进程中断的 needs-attention 每日任务由 Agent 对同一 Operation 恢复。完成组件复用，
 缺失组件重试；已完成的数据库不再执行 pgBackRest。Primary fresh 而 Offsite failed 时走现有
 Offsite Retry；Primary 失败或写记录前中断，则从本地当天完成的 Label 重新验证/复制。
+
+每日 Protection 不得无限期阻塞发布。Deploy-agent 优先领取 Deploy/Rollback；存在待执行部署时
+不会开始新的 Recovery。运行中的 Protection 在每个组件边界和 Asset 进度检查点检查待执行部署，
+命中后把同一 Operation 以 `resume-queued` 放回队列并保留 `result`，由下一次领取续跑；它不写
+`failedComponent`。`release-pull` 只把真正冲突的 Operation 视为创建阻塞，因此即使当天的
+Protection 仍在队列中，也能创建 Deploy Operation。Asset Deadline 到期会以可恢复失败结束并保留
+`asset-backups/progress.json`，下一次同日恢复从进度继续。
 
 恢复仍是 AList 优先、R2 fallback、pgBackRest/PITR；Tech V3 随数据库恢复，不增加专用 Handler。
 Drill 验证层级、UUID 完整性、代表性 Task 标题/进度/备注/revision，以及两端健康 JSON 的解密与结构。数据库恢复后先保持 Owner
@@ -202,9 +210,11 @@ destroy disposable environment
 
 ## Asset Object Backup
 
-网站 Asset 与 PostgreSQL Recovery 共处 AList 的不同 Namespace。Production 从 AList 整桶逐对象
-读取并计算 SHA-256，向 R2 `BACKUP_OFFSITE_S3_*` 执行 Copy/Add/Update，因此普通 Asset 和
-`backups/` Recovery Artifact 都进入完整异地副本；该操作本身不连接 PostgreSQL。
+网站 Asset 与 PostgreSQL Recovery 共处 AList 的不同 Namespace。Asset Mirror 只处理普通 Asset，
+向 R2 `BACKUP_OFFSITE_S3_*` 执行 Copy/Add/Update；`backups/` 中的 PostgreSQL Repository、
+Control-state 与 Health Artifact 由 Recovery Engine 独立复制，Asset Mirror 必须排除该 Namespace。
+若把 `backups/` 当成 Asset，会把整个数据库备份仓库重复读入并复制到 R2，且 AList 对深层
+`backups/` 的递归列举会超时。
 
 默认先执行只读 Hash Audit：
 
@@ -219,16 +229,24 @@ Owner 单独批准写入后执行：
   --execute --confirm ASSET-BACKUP-PRESERVE-R2-ONLY
 ```
 
-命令读取 Host-local 生产 `.env` 中的 AList/R2 配置，逐对象计算 SHA-256，只复制缺失对象或覆盖
-同 Key 但内容变化的对象，并对每次写入做 R2 Read-back Hash Verification。成功后写入不可变的
-`asset-backups/manifests/<timestamp>-<sha256>.json` 和经读回验证的
-`asset-backups/latest.json`。
+命令读取 Host-local 生产 `.env` 中的 AList/R2 配置。日常增量验证复用上一份
+`asset-backups/latest.json` 中记录的 Source Size/ETag/Last-Modified 与每个 Asset 的 SHA-256：
+Source Listing 元数据未变化时不再下载 Source Body；Target 侧用 HEAD 读取写入时记录的
+`source-sha256` Metadata，一致时也不再下载 Target Body。只有新增、元数据变化或 Target 缺失的
+对象才重新计算 SHA-256，并对每次写入做 R2 Read-back Hash Verification。首次运行或旧 Manifest
+（schema v1）没有元数据时仍会完整校验一次。
+
+运行中的进度写入 `asset-backups/progress.json`（仅当 Source Listing Revision 未变化时用于
+续传），成功写入不可变的 `asset-backups/manifests/<timestamp>-<sha256>.json` 和经读回验证的
+`asset-backups/latest.json` 后删除进度文件。单次请求有超时；Daily Protection 的 Asset 阶段默认
+30 分钟 Deadline（`TUNGCHIAHUI_DAILY_PROTECTION_ASSET_DEADLINE_SECONDS`），到期会保留进度并以
+可恢复的失败结束，不会无限期占用 Host Capability。
 
 该命令明确采用 `copy-add-update-preserve-target-only` 语义：AList 删除或暂时不可读的对象不会从
 R2 删除，R2-only 对象会保留并计入报告。任何孤儿清理都是独立 Destructive Operation，必须另行
 获得 Owner 对精确对象集合的批准；当前整桶 Backup 没有删除路径。`asset-backups/` 只属于 R2
 Mirror Manifest；若 AList Source 出现该 Prefix 则 Fail Closed，避免递归镜像自身 Manifest。
-`backups/` 是允许且必须复制的 Recovery Namespace。
+`backups/` 不在 Asset Mirror 的 Source 或 Target 集合中。
 
 自动 Gate：
 

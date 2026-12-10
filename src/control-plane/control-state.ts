@@ -1310,6 +1310,54 @@ export function checkpointDailyProtectionOperation(
   return checkpointRecoveryOperation(path, id, lease, phase, result, 'daily-protection', now)
 }
 
+/**
+ * Return a running daily-protection operation to the queue at a component
+ * boundary so a pending deployment can use the host capability. The persisted
+ * result (database/controlState/assets progress) is intentionally preserved.
+ */
+export function yieldDailyProtectionOperation(
+  path: string,
+  id: string,
+  lease: LeaseIdentity,
+  now = new Date(),
+) {
+  const database = openControlState(path)
+  try {
+    return transaction(database, () => {
+      const operation = mapOperation(
+        database
+          .prepare('SELECT * FROM infrastructure_operations WHERE id = ?')
+          .get(z.uuid().parse(id)),
+      )
+      requireActiveLease(operation, lease, now, ['running'])
+      if (operation.target.action !== 'daily-protection')
+        throw new ControlStateConflictError('Only daily protection can yield')
+      const timestamp = now.toISOString()
+      database
+        .prepare(
+          `UPDATE infrastructure_operations
+           SET status = 'queued', phase = 'resume-queued', lease_owner = NULL,
+               lease_expires_at = NULL, updated_at = ?
+           WHERE id = ? AND status = 'running' AND lease_owner = ? AND fencing_token = ?`,
+        )
+        .run(timestamp, operation.id, lease.leaseOwner, lease.fencingToken)
+      appendAudit(database, {
+        actorId: 'deploy-agent:daily-protection-yield',
+        createdAt: timestamp,
+        details: { fencingToken: lease.fencingToken, previousPhase: operation.phase },
+        eventType: 'daily_protection_yielded',
+        operationId: operation.id,
+        outcome: 'accepted',
+      })
+      return mapOperation(
+        database.prepare('SELECT * FROM infrastructure_operations WHERE id = ?').get(operation.id),
+      )
+    })
+  } finally {
+    database.close()
+  }
+}
+
 export function requeueDailyProtectionOperation(path: string, id: string, now = new Date()) {
   const database = openControlState(path)
   try {
