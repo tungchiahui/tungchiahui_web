@@ -875,6 +875,7 @@
     "showMore": "显示更多运动",
     "heartRate": "每日心率范围",
     "heartTimeline": "单日心率曲线",
+    "heartTodayEmpty": "今天暂未同步心率。",
     "chooseDay": "选择日期",
     "heartSampleCount": "{count} 个样本",
     "sleep": "每日睡眠时长",
@@ -1693,6 +1694,10 @@
     "actualCurve": "实际测量",
     "targetLabel": "计划目标",
     "bodyTargets": {
+      "milestones": {
+        "bodyFat": "预计体脂率低于 20% · 交叉体重约 {weight} kg",
+        "bmi": "预计 BMI 低于 24 · 交叉体重约 {weight} kg"
+      },
       "title": "身体成分目标",
       "version": "目标版本 {date}",
       "baseline": "S400 基准",

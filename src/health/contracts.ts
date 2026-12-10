@@ -174,6 +174,7 @@ export const healthPlanSchema = z
     checkpoint: z.object({ date: z.iso.date(), weight: z.number().positive() }).optional(),
     maintainAfterGoal: z.boolean().optional(),
     bodyTargets: bodyTargetPlanSchema.optional(),
+    goalBodyTarget: bodyTargetPointSchema.optional(),
   })
   .superRefine((plan, context) => {
     if (
@@ -196,6 +197,12 @@ export const healthPlanSchema = z
       plan.targets.some(
         (point, index) => index > 0 && point.date <= (plan.targets[index - 1]?.date ?? ''),
       ) ||
+      (plan.goalBodyTarget !== undefined &&
+        (!plan.bodyTargets ||
+          plan.goalBodyTarget.date !== plan.endDate ||
+          plan.goalBodyTarget.weight !== plan.goalWeight ||
+          plan.targets.at(-1)?.targetMin !== plan.goalWeight ||
+          plan.targets.at(-1)?.targetMax !== plan.goalWeight)) ||
       plan.bodyTargets?.points.some(
         (point) =>
           point.date <= plan.holdEnd ||

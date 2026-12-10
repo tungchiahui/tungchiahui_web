@@ -38,8 +38,8 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
     await (await page.request.get('/api/ops/health/snapshot')).json(),
   )
   expect(snapshot.plan.bodyTargets?.baselineDate).toBe('2026-11-26')
-  expect(snapshot.plan.bodyTargets?.points).toHaveLength(5)
-  expect(snapshot.plan.bodyTargets?.points.at(-1)?.weight).toBe(78.5)
+  expect(snapshot.plan.bodyTargets?.versionDate).toBe('2026-12-16')
+  expect(snapshot.plan.goalBodyTarget).toMatchObject({ date: '2027-03-20', weight: 70 })
   const record = snapshot.measurements.find((row) => row.note === note)
   expect(record).toMatchObject({
     weight: null,
@@ -332,6 +332,17 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   })
   await page.mouse.move(0, 0)
 
+  await expect(page.getByRole('row', { name: /2027-01-14.*预计体脂率低于 20%/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /2027-01-23.*预计 BMI 低于 24/ })).toBeVisible()
+  const trendMetric = chart.getByRole('combobox', { name: '指标' })
+  const milestone = chart.getByTestId('chart-plan-milestone')
+  await trendMetric.selectOption('bodyFat')
+  await expect(milestone).toHaveCount(1)
+  await expect(milestone.locator('title')).toHaveText(/2027-01-14.*77.61/)
+  await trendMetric.selectOption('bmi')
+  await expect(milestone.locator('title')).toHaveText(/2027-01-23.*76.04/)
+  await trendMetric.selectOption('weight')
+
   await expect(chart.locator('polyline')).toHaveCount(1)
   await chart.getByLabel('聚合方式').selectOption('rolling')
   await expect(chart.locator('path[data-estimated="true"]')).toHaveCount(2)
@@ -359,7 +370,7 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
     await expect(chart.getByLabel(copy.range)).toHaveValue('180')
     await expect(chart.getByLabel(copy.smoothingWindow)).toHaveValue('7')
     const checkpoint = overview.getByText(copy.checkpoint, { exact: true }).locator('..')
-    await expect(checkpoint).toContainText('78.5 kg')
+    await expect(checkpoint).toContainText('78.19 kg')
     await expect(checkpoint).toContainText('2027-01-10')
     const phaseSummary = overview.getByText(copy.relativeStart, { exact: true }).locator('..')
     const baseline = measurements.filter(

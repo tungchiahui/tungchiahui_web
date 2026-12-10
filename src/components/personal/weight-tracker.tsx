@@ -13,6 +13,7 @@ import {
   type OwnerHealthSnapshot,
 } from '@/health/contracts'
 import { displayMetricDefinitions, displayMetricValue } from '@/health/display-metrics'
+import { bodyTargetsForPlan } from '@/health/plan'
 import {
   HealthActivity,
   HealthRecovery,
@@ -153,6 +154,7 @@ function HealthDashboard({
     setInspection({ from: start, to: end })
     document.getElementById('health-trend')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+  const bodyTargets = bodyTargetsForPlan(snapshot.plan)
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -216,9 +218,7 @@ function HealthDashboard({
           <Workouts summary={activity} />
         </>
       )}
-      {snapshot.plan.bodyTargets && (
-        <HealthTargetTable targets={snapshot.plan.bodyTargets} records={records} />
-      )}
+      {bodyTargets && <HealthTargetTable targets={bodyTargets} records={records} />}
       <HealthReview records={records} inspect={inspect} />
       <HealthStagePlan plan={snapshot.plan} records={records} />
       <section id="health-history" className={`${panelClass} min-w-0 space-y-4`}>

@@ -875,6 +875,7 @@
     "showMore": "Show more workouts",
     "heartRate": "Daily heart rate range",
     "heartTimeline": "Heart rate by time of day",
+    "heartTodayEmpty": "No heart rate samples have synced for today yet.",
     "chooseDay": "Select a date",
     "heartSampleCount": "{count, plural, one {# sample} other {# samples}}",
     "sleep": "Daily time asleep",
@@ -1693,6 +1694,10 @@
     "actualCurve": "Actual measurements",
     "targetLabel": "Plan target",
     "bodyTargets": {
+      "milestones": {
+        "bodyFat": "Projected body fat below 20% · about {weight} kg at the crossing",
+        "bmi": "Projected BMI below 24 · about {weight} kg at the crossing"
+      },
       "title": "Body composition targets",
       "version": "Target revision {date}",
       "baseline": "S400 baseline",

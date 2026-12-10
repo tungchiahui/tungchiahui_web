@@ -3,7 +3,7 @@ import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { type HealthPlan, type Measurement, measurementDay } from '@/health/contracts'
 import { type DisplayMetricKey, displayMetricDefinitions } from '@/health/display-metrics'
-import { isBodyTargetMetric, metricTargetAt } from '@/health/plan'
+import { bodyTargetsForPlan, isBodyTargetMetric, metricTargetAt } from '@/health/plan'
 import {
   defaultSmoothingWindow,
   metricSeries,
@@ -46,7 +46,7 @@ export function HealthTrend({
     range === 'custom' && customTo
       ? customTo
       : measurementDay(points.at(-1)?.time ?? new Date().toISOString())
-  const targetPoints = plan.bodyTargets?.points ?? []
+  const targetPoints = bodyTargetsForPlan(plan)?.points ?? []
   const hasTargets = metric === 'weight' || (targetPoints.length > 0 && isBodyTargetMetric(metric))
   const targetFrom = metric === 'weight' ? plan.startDate : targetPoints[0]?.date
   const targetTo = metric === 'weight' ? plan.endDate : targetPoints.at(-1)?.date
