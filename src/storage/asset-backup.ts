@@ -513,11 +513,11 @@ export async function backupAssets(
     // ETag/mtime as the verified manifest entry, so its bytes do not need to
     // be read again. The target side is checked with a cheap HEAD.
     availableSourceSet.add(descriptor.key)
-    totalBytes += entry.bytes
     const comparison = targetAssetSet.has(descriptor.key)
       ? await compareTarget(target, descriptor.key, entry.sha256, entry.bytes, timeoutMilliseconds)
       : 'missing'
     if (comparison === 'match') {
+      totalBytes += entry.bytes
       unchanged += 1
       if (viaResume) resumed += 1
       else reusedManifestObjects += 1
