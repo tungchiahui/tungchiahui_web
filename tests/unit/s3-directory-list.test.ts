@@ -66,6 +66,16 @@ it('pages through directory listings, including AList prefixes without a delimit
       'assets/nested/file.txt',
     ])
     expect(calls).toEqual(['assets:', 'assets:second', 'assets/nested/:', 'assets/nested/deeper/:'])
+    calls.length = 0
+    await expect(
+      storage.listObjects('assets', { excludePrefixes: ['assets/nested/deeper/'] }),
+    ).resolves.toEqual([
+      'assets-extra.txt',
+      'assets-top.txt',
+      'assets/nested/',
+      'assets/nested/file.txt',
+    ])
+    expect(calls).toEqual(['assets:', 'assets:second', 'assets/nested/:'])
     await expect(storage.listObjects('bad/')).rejects.toThrow('did not advance')
   } finally {
     storage.destroy()

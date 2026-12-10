@@ -82,6 +82,15 @@ export type StorageRequestOptions = Readonly<{
 }>
 
 /**
+ * Listing may skip whole namespaces. This matters for AList-backed buckets
+ * where a separate `backups/` repository must not be traversed at all.
+ */
+export type StorageListOptions = Readonly<{
+  excludePrefixes?: readonly string[]
+  signal?: AbortSignal
+}>
+
+/**
  * Cheap listing metadata used to decide whether an object must be read again.
  * Providers that cannot supply it simply omit `listObjectDescriptors`.
  */
@@ -105,9 +114,9 @@ export interface ReadOnlyObjectStorage {
   headObject(key: string, options?: StorageRequestOptions): Promise<StorageObjectMetadata>
   listObjectDescriptors?(
     prefix: string,
-    options?: StorageRequestOptions,
+    options?: StorageListOptions,
   ): Promise<readonly StorageObjectDescriptor[]>
-  listObjects(prefix: string, options?: StorageRequestOptions): Promise<readonly string[]>
+  listObjects(prefix: string, options?: StorageListOptions): Promise<readonly string[]>
 }
 
 export interface ObjectStorage extends ReadOnlyObjectStorage {

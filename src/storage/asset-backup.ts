@@ -18,8 +18,9 @@ import { getObjectWithMissingRetry } from './missing-object-retry'
  * database backup repository into the off-site asset mirror and read it back
  * on every run, so both namespaces are excluded from the asset set.
  */
-const excludedAssetPrefixes = Object.freeze(['asset-backups/', 'backups/'])
 const mirrorNamespacePrefix = 'asset-backups/'
+const recoveryNamespacePrefix = 'backups/'
+const excludedAssetPrefixes = Object.freeze([mirrorNamespacePrefix, recoveryNamespacePrefix])
 const latestManifestKey = 'asset-backups/latest.json'
 const progressKey = 'asset-backups/progress.json'
 
@@ -230,12 +231,16 @@ function sourceRevision(descriptors: readonly StorageObjectDescriptor[]) {
 async function listDescriptors(
   storage: ReadOnlyObjectStorage,
   timeoutMilliseconds: number,
+  excludePrefixes: readonly string[],
 ): Promise<readonly StorageObjectDescriptor[]> {
+  const options = { excludePrefixes, signal: requestSignal(timeoutMilliseconds) }
   if (storage.listObjectDescriptors) {
-    return storage.listObjectDescriptors('', { signal: requestSignal(timeoutMilliseconds) })
+    return storage.listObjectDescriptors('', options)
   }
-  const keys = await storage.listObjects('', { signal: requestSignal(timeoutMilliseconds) })
-  return keys.map((key) => Object.freeze({ key, size: -1 }))
+  const keys = await storage.listObjects('', options)
+  return keys
+    .filter((key) => !excludePrefixes.some((prefix) => key.startsWith(prefix)))
+    .map((key) => Object.freeze({ key, size: -1 }))
 }
 
 function decodeJson(body: Uint8Array) {
@@ -356,7 +361,9 @@ export async function backupAssets(
 
   if (options.shouldYield?.()) throw new AssetBackupYieldError()
 
-  const listedSource = await listDescriptors(source, timeoutMilliseconds)
+  // The source bucket also holds the recovery repository. Do not descend into
+  // it, but still detect an unexpected `asset-backups/` collision.
+  const listedSource = await listDescriptors(source, timeoutMilliseconds, [recoveryNamespacePrefix])
   const mirrorNamespaceCollision = listedSource.find((descriptor) =>
     isMirrorNamespaceKey(descriptor.key),
   )
@@ -367,7 +374,7 @@ export async function backupAssets(
   }
   const sourceDescriptors = listedSource.filter((descriptor) => !isExcludedAssetKey(descriptor.key))
   const revision = sourceRevision(sourceDescriptors)
-  const listedTarget = await listDescriptors(target, timeoutMilliseconds)
+  const listedTarget = await listDescriptors(target, timeoutMilliseconds, excludedAssetPrefixes)
   const targetAssetKeys = listedTarget
     .filter((descriptor) => !isExcludedAssetKey(descriptor.key))
     .map((descriptor) => descriptor.key)

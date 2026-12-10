@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   ObjectStorage,
   PutStorageObject,
+  StorageListOptions,
   StorageObject,
   StorageObjectDescriptor,
 } from '../../src/storage/contracts'
@@ -74,13 +75,26 @@ class MemoryStorage implements ObjectStorage {
     }
   }
 
-  async listObjects(prefix: string) {
-    return [...this.objects.keys()].filter((key) => key.startsWith(prefix)).sort()
+  async listObjects(prefix: string, options?: StorageListOptions) {
+    const excluded = options?.excludePrefixes ?? []
+    return [...this.objects.keys()]
+      .filter(
+        (key) =>
+          key.startsWith(prefix) && !excluded.some((excludedKey) => key.startsWith(excludedKey)),
+      )
+      .sort()
   }
 
-  async listObjectDescriptors(prefix: string): Promise<readonly StorageObjectDescriptor[]> {
+  async listObjectDescriptors(
+    prefix: string,
+    options?: StorageListOptions,
+  ): Promise<readonly StorageObjectDescriptor[]> {
+    const excluded = options?.excludePrefixes ?? []
     return [...this.objects.entries()]
-      .filter(([key]) => key.startsWith(prefix))
+      .filter(
+        ([key]) =>
+          key.startsWith(prefix) && !excluded.some((excludedKey) => key.startsWith(excludedKey)),
+      )
       .map(([key, object]) => ({
         etag: this.etag(object.body),
         key,
@@ -104,13 +118,16 @@ class MemoryStorage implements ObjectStorage {
 }
 
 class StaleListingStorage extends MemoryStorage {
-  override async listObjects(prefix: string) {
-    return [...(await super.listObjects(prefix)), 'tungwebsite/listed-but-missing.txt'].sort()
+  override async listObjects(prefix: string, options?: StorageListOptions) {
+    return [
+      ...(await super.listObjects(prefix, options)),
+      'tungwebsite/listed-but-missing.txt',
+    ].sort()
   }
 
-  override async listObjectDescriptors(prefix: string) {
+  override async listObjectDescriptors(prefix: string, options?: StorageListOptions) {
     return [
-      ...(await super.listObjectDescriptors(prefix)),
+      ...(await super.listObjectDescriptors(prefix, options)),
       {
         etag: `stale-${fixedLastModified}`,
         key: 'tungwebsite/listed-but-missing.txt',

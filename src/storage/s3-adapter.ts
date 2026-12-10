@@ -13,6 +13,7 @@ import {
   parseS3ConnectionConfiguration,
   type ReadOnlyObjectStorage,
   type S3ConnectionConfiguration,
+  type StorageListOptions,
   type StorageObject,
   type StorageObjectDescriptor,
   type StorageObjectMetadata,
@@ -139,9 +140,13 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
 
   async listObjectDescriptors(
     prefix: string,
-    options?: StorageRequestOptions,
+    options?: StorageListOptions,
   ): Promise<readonly StorageObjectDescriptor[]> {
     const parsedPrefix = storageObjectPrefixSchema.parse(prefix)
+    const excludedPrefixes = options?.excludePrefixes ?? []
+    const isExcluded = (key: string) =>
+      excludedPrefixes.some((excluded) => key.startsWith(excluded))
+    if (isExcluded(parsedPrefix)) return []
     const objects = new Map<string, StorageObjectDescriptor>()
     const directories = new Set([parsedPrefix])
     const pending = [parsedPrefix]
@@ -152,8 +157,8 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
       offset += batch.length
       await Promise.all(
         batch.map(async (directory) => {
-          await this.#listDirectory(directory, objects, options, (child) => {
-            if (directories.has(child)) return
+          await this.#listDirectory(directory, objects, options, isExcluded, (child) => {
+            if (directories.has(child) || isExcluded(child)) return
             directories.add(child)
             pending.push(child)
           })
@@ -167,7 +172,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
     )
   }
 
-  async listObjects(prefix: string, options?: StorageRequestOptions) {
+  async listObjects(prefix: string, options?: StorageListOptions) {
     const descriptors = await this.listObjectDescriptors(prefix, options)
     return Object.freeze(descriptors.map((descriptor) => descriptor.key))
   }
@@ -175,7 +180,8 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
   async #listDirectory(
     prefix: string,
     objects: Map<string, StorageObjectDescriptor>,
-    options: StorageRequestOptions | undefined,
+    options: StorageListOptions | undefined,
+    isExcluded: (key: string) => boolean,
     visit: (prefix: string) => void,
   ) {
     const tokens = new Set<string>()
@@ -194,7 +200,7 @@ export class S3ObjectStorageAdapter implements ObjectStorage {
       for (const object of output.Contents ?? []) {
         if (object.Key === undefined) continue
         const key = storageObjectIdentifierSchema.parse(object.Key)
-        if (!key.startsWith(prefix)) continue
+        if (!key.startsWith(prefix) || isExcluded(key)) continue
         if (
           key === prefix &&
           key.endsWith('/') &&
