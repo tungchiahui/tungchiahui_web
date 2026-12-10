@@ -9,7 +9,6 @@ import type {
   StorageObjectDescriptor,
 } from './contracts'
 import { StorageObjectNotFoundError } from './contracts'
-import { getObjectWithMissingRetry } from './missing-object-retry'
 
 /**
  * `asset-backups/` holds the mirror manifest itself. `backups/` holds the
@@ -174,6 +173,51 @@ async function getObjectOnce(
   return storage.getObject(key, { signal: requestSignal(timeoutMilliseconds) })
 }
 
+function isTransientRequestFailure(error: unknown) {
+  if (!(error instanceof Error)) return false
+  return (
+    error.name === 'AbortError' ||
+    error.name === 'TimeoutError' ||
+    /abort|timed out|timeout|ECONNRESET|ETIMEDOUT|socket hang up/iu.test(error.message)
+  )
+}
+
+function delay(milliseconds: number) {
+  return new Promise<void>((resolve) => setTimeout(resolve, milliseconds))
+}
+
+/**
+ * A single stalled AList/R2 response must not fail the whole daily protection.
+ * Each attempt gets a fresh timeout signal, so a retry is not immediately
+ * aborted by the signal that timed out the previous attempt.
+ */
+async function getObjectWithTransientRetry(
+  storage: ReadOnlyObjectStorage,
+  key: string,
+  timeoutMilliseconds: number,
+  attempts = 3,
+) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await storage.getObject(key, {
+        signal: requestSignal(timeoutMilliseconds),
+      })
+    } catch (error: unknown) {
+      if (error instanceof StorageObjectNotFoundError) {
+        if (attempt === attempts) throw error
+        await delay(attempt * 250)
+        continue
+      }
+      if (isTransientRequestFailure(error) && attempt < attempts) {
+        await delay(attempt * 1_000)
+        continue
+      }
+      throw error
+    }
+  }
+  throw new Error('Unreachable object retry state')
+}
+
 async function putAndVerify(
   target: ObjectStorage,
   sourceObject: Readonly<{
@@ -186,24 +230,35 @@ async function putAndVerify(
   expectedSha256: string,
   timeoutMilliseconds: number,
 ) {
-  await target.putObject(
-    {
-      body,
-      cacheControl: sourceObject.cacheControl ?? 'no-cache',
-      contentType: sourceObject.contentType ?? 'application/octet-stream',
-      key,
-      metadata: {
-        ...sourceObject.metadata,
-        'source-sha256': expectedSha256,
-      },
-    },
-    { signal: requestSignal(timeoutMilliseconds) },
-  )
-  const verified = await readObject(
-    await getObjectWithMissingRetry(target, key, { signal: requestSignal(timeoutMilliseconds) }),
-  )
-  if (verified.sha256 !== expectedSha256) {
-    throw new Error(`Asset backup read-back hash mismatch for ${key}`)
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await target.putObject(
+        {
+          body,
+          cacheControl: sourceObject.cacheControl ?? 'no-cache',
+          contentType: sourceObject.contentType ?? 'application/octet-stream',
+          key,
+          metadata: {
+            ...sourceObject.metadata,
+            'source-sha256': expectedSha256,
+          },
+        },
+        { signal: requestSignal(timeoutMilliseconds) },
+      )
+      const verified = await readObject(
+        await getObjectWithTransientRetry(target, key, timeoutMilliseconds),
+      )
+      if (verified.sha256 !== expectedSha256) {
+        throw new Error(`Asset backup read-back hash mismatch for ${key}`)
+      }
+      return
+    } catch (error: unknown) {
+      if (isTransientRequestFailure(error) && attempt < 3) {
+        await delay(attempt * 1_000)
+        continue
+      }
+      throw error
+    }
   }
 }
 
@@ -262,9 +317,7 @@ async function loadLatestManifest(
   }
   const latest = latestManifestSchema.parse(decodeJson(latestBody))
   const manifest = await readObject(
-    await getObjectWithMissingRetry(target, latest.manifestKey, {
-      signal: requestSignal(timeoutMilliseconds),
-    }),
+    await getObjectWithTransientRetry(target, latest.manifestKey, timeoutMilliseconds),
   )
   const actualSha256 = createHash('sha256').update(manifest.body).digest('hex')
   if (actualSha256 !== latest.manifestSha256) {
@@ -285,8 +338,10 @@ async function loadProgress(
     return progress.sourceRevision === revision ? progress.objects : []
   } catch (error: unknown) {
     if (error instanceof StorageObjectNotFoundError) return []
-    // Progress is an accelerator, not an integrity record. A malformed or
-    // unreadable checkpoint falls back to a full verification.
+    // Losing a readable checkpoint to a transient network failure would force
+    // a full re-read. Fail closed instead of silently discarding it.
+    if (isTransientRequestFailure(error)) throw error
+    // A malformed checkpoint is only an accelerator; fall back to verification.
     return []
   }
 }
@@ -312,7 +367,7 @@ async function compareTarget(
       return 'mismatch'
     }
     const content = await readObject(
-      await getObjectWithMissingRetry(target, key, { signal: requestSignal(timeoutMilliseconds) }),
+      await getObjectWithTransientRetry(target, key, timeoutMilliseconds),
     )
     return content.sha256 === expectedSha256 ? 'match' : 'mismatch'
   } catch (error: unknown) {
@@ -452,9 +507,7 @@ export async function backupAssets(
   ) {
     let sourceObject: StorageObject
     try {
-      sourceObject = await getObjectWithMissingRetry(source, descriptor.key, {
-        signal: requestSignal(timeoutMilliseconds),
-      })
+      sourceObject = await getObjectWithTransientRetry(source, descriptor.key, timeoutMilliseconds)
     } catch (error: unknown) {
       if (!(error instanceof StorageObjectNotFoundError)) throw error
       sourceUnavailable += 1

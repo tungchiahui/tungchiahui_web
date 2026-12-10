@@ -239,6 +239,30 @@ describe('asset backup', () => {
     expect(target.heads).toBe(2)
   })
 
+  it('retries a transient aborted read instead of failing the mirror', async () => {
+    class AbortingSource extends MemoryStorage {
+      private aborted = false
+
+      override async getObject(key: string) {
+        if (key === 'tungwebsite/a.txt' && !this.aborted) {
+          this.aborted = true
+          const error = new Error('The operation was aborted')
+          error.name = 'AbortError'
+          throw error
+        }
+        return super.getObject(key)
+      }
+    }
+
+    const source = new AbortingSource({ 'tungwebsite/a.txt': 'a' })
+    const target = new MemoryStorage({})
+
+    const report = await backupAssets(source, target, { execute: true })
+
+    expect(report).toMatchObject({ copied: 1, sourceUnavailable: 0 })
+    expect(target.objects.has('tungwebsite/a.txt')).toBe(true)
+  })
+
   it('yields at a checkpoint and resumes without recopying verified objects', async () => {
     const source = new MemoryStorage({
       'tungwebsite/a.txt': 'a',
