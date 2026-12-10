@@ -40,6 +40,18 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
   expect(snapshot.plan.bodyTargets?.baselineDate).toBe('2026-11-26')
   expect(snapshot.plan.bodyTargets?.versionDate).toBe('2026-12-16')
   expect(snapshot.plan.goalBodyTarget).toMatchObject({ date: '2027-03-20', weight: 70 })
+  const chart = page.locator('#health-trend')
+  await expect(page.getByRole('row', { name: /2027-01-14.*预计体脂率低于 20%/ })).toBeVisible()
+  await expect(page.getByRole('row', { name: /2027-01-23.*预计 BMI 低于 24/ })).toBeVisible()
+  const trendMetric = chart.getByRole('combobox', { name: '指标' })
+  const milestone = chart.getByTestId('chart-plan-milestone')
+  await trendMetric.selectOption('bodyFat')
+  await expect(milestone).toHaveCount(1)
+  await expect(milestone.locator('title')).toHaveText(/2027-01-14.*77.61/)
+  await trendMetric.selectOption('bmi')
+  await expect(milestone.locator('title')).toHaveText(/2027-01-23.*76.04/)
+  await trendMetric.selectOption('weight')
+
   const record = snapshot.measurements.find((row) => row.note === note)
   expect(record).toMatchObject({
     weight: null,
@@ -224,7 +236,7 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
       response,
       json: {
         ...complete,
-        plan: { ...complete.plan, bodyTargets: undefined },
+        plan: { ...complete.plan, bodyTargets: undefined, goalBodyTarget: undefined },
         measurements: emptySupplementaryMetrics
           ? measurements.map((row) => ({ ...row, bodyScore: null, metabolicAge: null }))
           : measurements,
@@ -331,17 +343,6 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
     fullPage: true,
   })
   await page.mouse.move(0, 0)
-
-  await expect(page.getByRole('row', { name: /2027-01-14.*预计体脂率低于 20%/ })).toBeVisible()
-  await expect(page.getByRole('row', { name: /2027-01-23.*预计 BMI 低于 24/ })).toBeVisible()
-  const trendMetric = chart.getByRole('combobox', { name: '指标' })
-  const milestone = chart.getByTestId('chart-plan-milestone')
-  await trendMetric.selectOption('bodyFat')
-  await expect(milestone).toHaveCount(1)
-  await expect(milestone.locator('title')).toHaveText(/2027-01-14.*77.61/)
-  await trendMetric.selectOption('bmi')
-  await expect(milestone.locator('title')).toHaveText(/2027-01-23.*76.04/)
-  await trendMetric.selectOption('weight')
 
   await expect(chart.locator('polyline')).toHaveCount(1)
   await chart.getByLabel('聚合方式').selectOption('rolling')
@@ -769,7 +770,9 @@ test('nutrition and body targets only display to the Owner', async ({ page }) =>
   ).toHaveText(['—', '—', '26 %', '—'])
   await page.getByRole('button', { name: date, exact: true }).click()
   const detail = page.getByRole('table', { name: date })
-  await expect(detail.getByRole('row')).toHaveCount(12)
+  await expect(detail.getByRole('row')).toHaveCount(14)
+  await expect(detail.getByRole('rowheader', { name: '肌肉率', exact: true })).toBeVisible()
+  await expect(detail.getByRole('rowheader', { name: '蛋白质率', exact: true })).toBeVisible()
   const bodyFat = detail.getByRole('row').filter({ hasText: '体脂率' })
   await expect(bodyFat.getByRole('cell')).toHaveText([
     '24.4 %',
