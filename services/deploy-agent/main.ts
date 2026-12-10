@@ -195,24 +195,35 @@ async function executeClaimedRecovery() {
           (progress) => {
             renewLease()
             operationResult = progress
+            const phase = progress.failedComponent
+              ? `${progress.failedComponent}-failed`
+              : progress.manifestKey
+                ? 'manifest-verified'
+                : progress.health
+                  ? 'health-verified'
+                  : progress.assets
+                    ? 'assets-verified'
+                    : progress.assetsProgress
+                      ? 'assets-running'
+                      : progress.controlState
+                        ? 'control-state-verified'
+                        : 'database-verified'
             checkpointDailyProtectionOperation(
               configuration.CONTROL_STATE_PATH,
               claimed.id,
               lease,
-              progress.failedComponent
-                ? `${progress.failedComponent}-failed`
-                : progress.manifestKey
-                  ? 'manifest-verified'
-                  : progress.health
-                    ? 'health-verified'
-                    : progress.assets
-                      ? 'assets-verified'
-                      : progress.assetsProgress
-                        ? 'assets-running'
-                        : progress.controlState
-                          ? 'control-state-verified'
-                          : 'database-verified',
+              phase,
               progress,
+            )
+            console.log(
+              JSON.stringify({
+                event: 'daily_protection_checkpoint',
+                operationId: claimed.id,
+                phase,
+                ...(progress.assetsProgress === undefined
+                  ? {}
+                  : { assetsProgress: progress.assetsProgress }),
+              }),
             )
           },
           renewLease,

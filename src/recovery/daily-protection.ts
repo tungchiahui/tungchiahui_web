@@ -250,8 +250,25 @@ export function createDailyProtectionServices(
           ? {}
           : { requestTimeoutMilliseconds: options.assetRequestTimeoutMilliseconds }),
         ...(options.shouldYield === undefined ? {} : { shouldYield: options.shouldYield }),
-        ...(onProgress === undefined ? {} : { onProgress }),
+        onProgress: (progress) => {
+          console.log(JSON.stringify({ event: 'asset_backup_progress', ...progress }))
+          onProgress?.(progress)
+        },
       })
+      console.log(
+        JSON.stringify({
+          copied: report.copied,
+          durationMilliseconds: report.durationMilliseconds,
+          event: 'asset_backup_completed',
+          resumedObjects: report.resumedObjects,
+          reusedManifestObjects: report.reusedManifestObjects,
+          sourceObjects: report.sourceObjects,
+          sourceUnavailable: report.sourceUnavailable,
+          totalBytes: report.totalBytes,
+          unchanged: report.unchanged,
+          updated: report.updated,
+        }),
+      )
       if (report.sourceUnavailable > 0 || !report.manifestKey || !report.manifestSha256) {
         throw new Error('Asset backup did not verify every source object and its manifest')
       }
