@@ -43,10 +43,10 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
       await expect(header.getByText('收起', { exact: true })).toBeVisible()
       const chapterRows = locked.locator('.wiki-locked-chapter')
       await expect(chapterRows).toHaveCount(3)
+      await expect(locked.locator('.wiki-document-chapters time')).toHaveCount(0)
       for (const [index, chapter] of lockedWikiChapters.entries()) {
         const row = chapterRows.nth(index + 1)
         await expect(row.getByText(chapter.title, { exact: true })).toBeVisible()
-        await expect(row.locator('time')).toHaveText(chapter.date)
         await expect(row.locator('.wiki-chapter-number')).toHaveText(index === 0 ? '1' : '1.1')
         await expect(row.locator('.locked-article-badge')).toHaveText('登录后可见')
         expect(html).not.toContain(chapter.route)

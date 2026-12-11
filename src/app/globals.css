@@ -763,16 +763,6 @@
     overflow-wrap: anywhere;
   }
 
-  .wiki-locked-chapter time {
-    @apply col-start-2 mt-0.5 text-muted-foreground text-xs tabular-nums sm:col-start-auto sm:mt-0;
-  }
-
-  @media (width >= 40rem) {
-    .wiki-locked-chapter {
-      grid-template-columns: minmax(2.75rem, max-content) minmax(0, 1fr) auto;
-    }
-  }
-
   .wiki-chapter-number {
     @apply whitespace-nowrap font-bold text-primary tabular-nums;
   }
