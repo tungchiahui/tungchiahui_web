@@ -29,7 +29,11 @@ test('renders homepage and PostgreSQL-backed Blog/Wiki surfaces in both zh-CN ro
   await expect(page.getByRole('heading', { name: '本站内容方向' })).toBeVisible()
   await expect(page.getByRole('link', { name: '浏览博客文章' })).toHaveAttribute('href', '/blog')
   await expect(page.locator('.home-focus article')).toHaveCount(6)
-  const homepageWikiDocuments = page.locator('[data-wiki-document="home"]')
+  const homeWikiCards = page.locator('[data-wiki-document="home"]')
+  await expect(homeWikiCards.first()).toHaveAttribute('data-locked-article', 'wiki')
+  const homepageWikiDocuments = page.locator(
+    '[data-wiki-document="home"]:not([data-locked-article])',
+  )
   await expect(homepageWikiDocuments).toHaveCount(3)
   await expect(homepageWikiDocuments.nth(0)).toContainText('Docker 教程')
   await expect(homepageWikiDocuments.nth(1)).toContainText('Boost Aiso')
@@ -81,11 +85,11 @@ test('aligns homepage previews and start search while article code follows the t
   await page
     .locator('.home-latest-grid')
     .screenshot({ path: test.info().outputPath('home-latest-desktop.png') })
-  await page.locator('[data-wiki-document="home"] summary').first().click()
-  await expect(
-    page.locator('[data-wiki-document="home"][open]').first().getByRole('link').first(),
-  ).toBeVisible()
-  await page.locator('[data-wiki-document="home"][open] summary').first().click()
+  const publicWiki = page.locator('[data-wiki-document="home"]:not([data-locked-article])').first()
+  const publicWikiSummary = publicWiki.locator('summary')
+  await publicWikiSummary.click()
+  await expect(publicWiki.getByRole('link').first()).toBeVisible()
+  await publicWikiSummary.click()
   await page.setViewportSize({ height: 844, width: 390 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
