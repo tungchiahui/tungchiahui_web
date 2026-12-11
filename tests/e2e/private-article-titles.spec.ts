@@ -94,28 +94,62 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
   await expect(page.getByText(blog.body)).toBeVisible()
 })
 
-for (const article of lockedArticleFixtures) {
-  test(`opens the locked homepage ${article.type} article after account sign-in`, async ({
-    page,
-  }) => {
-    await page.goto('/zh-cn')
-    const preview = page.locator(`[data-home-locked-article="${article.type}"]`)
-    const locked = preview.getByText(article.title, { exact: true })
-    await expect(locked).toBeVisible()
-    const html = await (await page.request.get('/zh-cn')).text()
-    expect(html).toContain(article.title)
-    expect(html).not.toContain(article.route)
-    expect(html).not.toContain(article.body)
-    await expect(
-      page.locator('.home-latest-panel a[data-content-card="blog"]').first(),
-    ).toBeVisible()
-    await locked.click()
-    const dialog = page.getByRole('dialog', { name: '登录' })
-    await expect(dialog).toBeVisible()
-    await dialog.getByLabel('用户名').fill('owner')
-    await dialog.getByLabel('密码', { exact: true }).fill('local-only-owner-password')
-    await dialog.getByRole('button', { name: '登录', exact: true }).click()
-    await expect(page).toHaveURL(`/zh-cn${article.route}`, { timeout: 15_000 })
-    await expect(page.getByText(article.body)).toBeVisible()
-  })
-}
+test('homepage pins locked Blog entries and Wiki outlines for visitors then shows regular links at sign-in', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  await page.goto('/zh-cn')
+  const home = page.locator('.home-latest-grid')
+  const blog = lockedArticleFixtures[0]
+  const wiki = lockedArticleFixtures[1]
+  const lockedBlog = home.locator('[data-locked-article="blog"]')
+  const lockedWiki = home.locator('[data-locked-article="wiki"]')
+  for (const [entry, header, article] of [
+    [lockedBlog, lockedBlog.locator('.blog-locked-entry'), blog],
+    [lockedWiki, lockedWiki.locator('summary'), wiki],
+  ] as const) {
+    await expect(entry).toBeVisible()
+    await expect(header.locator('time')).toHaveText(article.date)
+    await expect(header.getByText(article.title, { exact: true })).toBeVisible()
+    await expect(header.locator('.locked-article-badge')).toHaveText('登录后可见')
+    expect(
+      await entry.evaluate((element) => element === element.parentElement?.firstElementChild),
+    ).toBe(true)
+  }
+  await lockedWiki.locator('summary').click()
+  for (const chapter of lockedWikiChapters) {
+    await expect(lockedWiki.getByText(chapter.title, { exact: true })).toBeVisible()
+  }
+  await expect(lockedBlog.locator('a')).toHaveCount(0)
+  await expect(lockedWiki.locator('a')).toHaveCount(0)
+  const visitorHtml = await (await page.request.get('/zh-cn')).text()
+  for (const article of [...lockedArticleFixtures, ...lockedWikiChapters]) {
+    expect(visitorHtml).toContain(article.title)
+    expect(visitorHtml).not.toContain(article.route)
+    expect(visitorHtml).not.toContain(article.sourcePath)
+    expect(visitorHtml).not.toContain(article.body)
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await home.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true)
+  }
+
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '登录' })
+  await dialog.getByLabel('用户名').fill('owner')
+  await dialog.getByLabel('密码', { exact: true }).fill('local-only-owner-password')
+  await dialog.getByRole('button', { name: '登录', exact: true }).click()
+  await expect(home.locator('[data-locked-article]')).toHaveCount(0)
+  const blogLink = home.getByRole('link', { name: blog.title })
+  await expect(blogLink).toHaveAttribute('href', `/zh-cn${blog.route}`)
+  const blogDates = await home.locator('a[data-content-card="blog"] time').allTextContents()
+  expect(blogDates).toEqual(blogDates.toSorted().reverse())
+  const wikiDates = await home.locator('[data-wiki-document="home"] summary time').allTextContents()
+  expect(wikiDates).toEqual(wikiDates.toSorted().reverse())
+  const readableWiki = home.locator('[data-wiki-document="home"]').filter({ hasText: wiki.title })
+  await readableWiki.locator('summary').click()
+  await expect(readableWiki.getByRole('link', { name: /Locked nested checklist/ })).toBeVisible()
+  await blogLink.click()
+  await expect(page).toHaveURL(`/zh-cn${blog.route}`)
+  await expect(page.getByText(blog.body)).toBeVisible()
+})

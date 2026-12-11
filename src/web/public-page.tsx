@@ -19,11 +19,10 @@ import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { ArticleReader } from '@/components/article-reader'
-import { BlogIndex } from '@/components/blog-index'
+import { BlogIndex, LockedBlogEntry } from '@/components/blog-index'
 import { BookmarkWorkspace } from '@/components/bookmark-workspace'
 import { CareerShell } from '@/components/career-shell'
 import { ContentLink } from '@/components/content-link'
-import { HomeLockedArticle } from '@/components/home-locked-article'
 import { LockedWikiDocument } from '@/components/locked-wiki-document'
 import { MoreDirectory } from '@/components/more-directory'
 import { MusicManagement } from '@/components/music-management'
@@ -51,6 +50,7 @@ import { environment } from '@/server/environment'
 import { listPrivateArticles, readPrivateArticle } from '@/server/private-articles'
 import {
   getPublicContentRepository,
+  type LockedArticleIndexEntry,
   type PublicDocument,
   type PublicDocumentSummary,
 } from '@/server/public-content'
@@ -61,7 +61,6 @@ import {
   documentDate,
   documentSummary,
   groupWikiDocuments,
-  latestWikiDocumentGroups,
   trafficPaths,
   type WikiDocumentGroup,
   wikiDocumentKey,
@@ -216,16 +215,53 @@ function WikiDocumentCard({
   )
 }
 
+const homeRecentLimit = 5
+
+function wikiGroupsForList(
+  groups: readonly WikiDocumentGroup[],
+  lockedEntries: readonly LockedArticleIndexEntry[],
+) {
+  return {
+    lockedGroups: Map.groupBy(lockedEntries, (entry) => entry.wikiGroup),
+    linkedPublicGroups: new Map(
+      groups.map((group) => [createHash('sha256').update(group.key).digest('hex'), group]),
+    ),
+  }
+}
+
+function compareWikiGroupDates(left: WikiDocumentGroup, right: WikiDocumentGroup) {
+  return compareDocumentDates(
+    left.index ?? left.chapters[0]?.document,
+    right.index ?? right.chapters[0]?.document,
+  )
+}
+
 async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) {
   const t = await getTranslations({ locale: context.locale, namespace: 'Web' })
   const publicContent = getPublicContentRepository()
-  const [blogs, wikis, lockedBlogs, lockedWikis] = await Promise.all([
+  const [publicBlogs, publicWikis, privateBlogs, privateWikis] = await Promise.all([
     listCachedDocuments('blog', context.locale),
     listCachedDocuments('wiki', context.locale),
-    publicContent.listLockedTitles('blog', context.locale),
-    publicContent.listLockedTitles('wiki', context.locale),
+    listPrivateArticles('blog', context.locale),
+    listPrivateArticles('wiki', context.locale),
   ])
-  const wikiGroups = latestWikiDocumentGroups(wikis)
+  const [lockedBlogs, lockedWikis] = await Promise.all([
+    privateBlogs === undefined ? publicContent.listLockedIndex('blog', context.locale) : [],
+    privateWikis === undefined ? publicContent.listLockedIndex('wiki', context.locale) : [],
+  ])
+  const blogs = privateBlogs
+    ? [...publicBlogs, ...privateBlogs].sort(compareDocumentDates)
+    : publicBlogs
+  const wikiGroups = groupWikiDocuments([...publicWikis, ...(privateWikis ?? [])])
+  const { lockedGroups, linkedPublicGroups } = wikiGroupsForList(
+    privateWikis ? wikiGroups.toSorted(compareWikiGroupDates) : wikiGroups,
+    lockedWikis,
+  )
+  const pinnedWikiGroups = [...lockedGroups].slice(0, homeRecentLimit)
+  const recentWikiGroups = [...linkedPublicGroups]
+    .filter(([key]) => !lockedGroups.has(key))
+    .slice(0, homeRecentLimit)
+  const hint = t('privateArticleLogin')
   const trafficLabels = makeTrafficLabels(t)
   const actions = [
     { href: '/blog', icon: Newspaper, label: t('homepageActionBlog'), variant: 'blog' },
@@ -344,18 +380,17 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
           </div>
           {blogs.length || lockedBlogs.length ? (
             <ul className="home-latest-items">
-              {blogs.slice(0, 5).map((document) => (
-                <CardLink context={context} document={document} key={document.id} />
+              {lockedBlogs.slice(0, homeRecentLimit).map((entry) => (
+                <LockedBlogEntry
+                  context={context}
+                  entry={entry}
+                  heading="h3"
+                  hint={hint}
+                  key={JSON.stringify([entry.date, entry.title, entry.canonicalTitle])}
+                />
               ))}
-              {lockedBlogs.slice(0, 5).map((title) => (
-                <li key={title}>
-                  <HomeLockedArticle
-                    context={context}
-                    type="blog"
-                    title={title}
-                    label={localizeContentText(title, context.locale)}
-                  />
-                </li>
+              {blogs.slice(0, homeRecentLimit).map((document) => (
+                <CardLink context={context} document={document} key={document.id} />
               ))}
             </ul>
           ) : (
@@ -373,9 +408,25 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
               <ArrowRight aria-hidden size={15} />
             </Link>
           </div>
-          {wikiGroups.length || lockedWikis.length ? (
+          {recentWikiGroups.length || pinnedWikiGroups.length ? (
             <div className="home-latest-items">
-              {wikiGroups.map((group) => (
+              {pinnedWikiGroups.map(([key, entries]) => (
+                <LockedWikiDocument
+                  context={context}
+                  entries={entries}
+                  key={key}
+                  labels={{
+                    hint,
+                    expand: t('wikiExpand'),
+                    collapse: t('wikiCollapse'),
+                    overview: t('wikiOverview'),
+                    chapterCount: (count) => t('chapterCount', { count }),
+                  }}
+                  publicGroup={key === null ? undefined : linkedPublicGroups.get(key)}
+                  variant="home"
+                />
+              ))}
+              {recentWikiGroups.map(([, group]) => (
                 <WikiDocumentCard
                   context={context}
                   group={group}
@@ -389,16 +440,6 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
                   trafficLabels={trafficLabels}
                   variant="home"
                 />
-              ))}
-              {lockedWikis.slice(0, 5).map((title) => (
-                <div className="min-w-0 border-b last:border-b-0" key={title}>
-                  <HomeLockedArticle
-                    context={context}
-                    type="wiki"
-                    title={title}
-                    label={localizeContentText(title, context.locale)}
-                  />
-                </div>
               ))}
             </div>
           ) : (
@@ -471,18 +512,8 @@ async function ContentList({
         : documents,
     )
     const groups =
-      privateDocuments && !query
-        ? wikiGroups.toSorted((left, right) =>
-            compareDocumentDates(
-              left.index ?? left.chapters[0]?.document,
-              right.index ?? right.chapters[0]?.document,
-            ),
-          )
-        : wikiGroups
-    const lockedGroups = Map.groupBy(lockedEntries, (entry) => entry.wikiGroup)
-    const linkedPublicGroups = new Map(
-      groups.map((group) => [createHash('sha256').update(group.key).digest('hex'), group]),
-    )
+      privateDocuments && !query ? wikiGroups.toSorted(compareWikiGroupDates) : wikiGroups
+    const { lockedGroups, linkedPublicGroups } = wikiGroupsForList(groups, lockedEntries)
     const lockedLabels = {
       hint: t('privateArticleLogin'),
       expand: t('wikiExpand'),

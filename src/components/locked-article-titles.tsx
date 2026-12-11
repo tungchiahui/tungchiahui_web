@@ -15,10 +15,18 @@ export function LockedArticleMark({
   )
 }
 
-export function LockedArticleHeading({ title, hint }: { title: string; hint: string }) {
+export function LockedArticleHeading({
+  title,
+  hint,
+  heading: Heading = 'h2',
+}: {
+  title: string
+  hint: string
+  heading?: 'h2' | 'h3'
+}) {
   return (
     <div className="locked-article-heading">
-      <h2>{title}</h2> <LockedArticleMark hint={hint} showLabel />
+      <Heading>{title}</Heading> <LockedArticleMark hint={hint} showLabel />
     </div>
   )
 }

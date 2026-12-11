@@ -14,10 +14,12 @@ export function LockedWikiDocument({
   entries,
   publicGroup,
   labels,
+  variant = 'index',
 }: {
   context: PublicRouteContext
   entries: readonly LockedArticleIndexEntry[]
   publicGroup: WikiDocumentGroup | undefined
+  variant?: 'home' | 'index'
   labels: {
     hint: string
     expand: string
@@ -64,7 +66,11 @@ export function LockedWikiDocument({
   }
 
   return (
-    <details className="wiki-document-card" data-locked-article="wiki">
+    <details
+      className="wiki-document-card"
+      data-locked-article="wiki"
+      data-wiki-document={variant === 'home' ? 'home' : undefined}
+    >
       <summary>
         <span className="wiki-document-summary">
           <span className="locked-article-heading">
