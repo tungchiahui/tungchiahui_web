@@ -30,6 +30,7 @@ import { HealthRecordForm } from './health-record-form'
 import { HealthReview } from './health-review'
 import { HealthTargetTable } from './health-targets'
 import { HealthTrend } from './health-trend'
+import { HealthWeightMilestones } from './health-weight-milestones'
 import { type MealEditorTarget, NutritionLog } from './nutrition-log'
 import { fieldClass, panelClass } from './tracker-toolbar'
 import { useHealthData } from './use-health-data'
@@ -219,6 +220,7 @@ function HealthDashboard({
         </>
       )}
       {bodyTargets && <HealthTargetTable targets={bodyTargets} records={records} />}
+      <HealthWeightMilestones records={records} />
       <HealthReview records={records} inspect={inspect} />
       <HealthStagePlan plan={snapshot.plan} records={records} />
       <section id="health-history" className={`${panelClass} min-w-0 space-y-4`}>

@@ -1707,6 +1707,21 @@
       "scaleMean": "S400 daily average",
       "difference": "Measured − target"
     },
+    "weightMilestones": {
+      "title": "Time per kilogram",
+      "help": "From {date}, the whole-number part of each reading sets its weight band. The first reading in a new lower band marks the date. Skipped bands appear in one row.",
+      "average": "Average {days} days / kg",
+      "completed": "{count, plural, one {# band crossed} other {# bands crossed}}",
+      "noAverage": "No completed weight bands yet.",
+      "empty": "No valid weigh-ins since the start date.",
+      "band": "Weight band",
+      "firstReadings": "First weigh-ins",
+      "elapsed": "Time",
+      "range": "{from, number} → {to, number}",
+      "reading": "{date} · {weight} kg",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "inProgress": "In progress"
+    },
     "targetInterpolation": "Interpolated target",
     "holdLabel": "Maintenance",
     "review": "Period review",

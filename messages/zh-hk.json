@@ -1707,6 +1707,21 @@
       "scaleMean": "S400 日均",
       "difference": "實測 − 目標"
     },
+    "weightMilestones": {
+      "title": "每公斤用時",
+      "help": "自 {date} 起，按體重整數分檔，取首次磅到更低一檔的日期。跳檔合併顯示。",
+      "average": "平均 {days} 天 / kg",
+      "completed": "已下降 {count, number} 檔",
+      "noAverage": "尚無已完成的體重檔位。",
+      "empty": "起算日以來暫無有效量度體重記錄。",
+      "band": "檔位",
+      "firstReadings": "首次實測",
+      "elapsed": "用時",
+      "range": "{from, number} → {to, number}",
+      "reading": "{date} · {weight} kg",
+      "days": "{count, number} 天",
+      "inProgress": "進行中"
+    },
     "targetInterpolation": "目標插值",
     "holdLabel": "維持期",
     "review": "週期回顧",
