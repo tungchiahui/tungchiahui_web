@@ -1714,11 +1714,11 @@
       "completed": "已下降 {count, number} 檔",
       "noAverage": "尚無已完成的體重檔位。",
       "empty": "起算日以來暫無有效體重量測紀錄。",
-      "band": "體重檔位",
+      "band": "檔位",
       "firstReadings": "首次實測",
       "elapsed": "用時",
       "range": "{from, number} → {to, number}",
-      "reading": "{date} · {weight} kg",
+      "reading": "{date} · {weight} kg",
       "days": "{count, number} 天",
       "inProgress": "進行中"
     },

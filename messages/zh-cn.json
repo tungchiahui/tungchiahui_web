@@ -1714,11 +1714,11 @@
       "completed": "已下降 {count, number} 档",
       "noAverage": "尚无已完成的体重档位。",
       "empty": "起算日以来暂无有效称重记录。",
-      "band": "体重档位",
+      "band": "档位",
       "firstReadings": "首次实测",
       "elapsed": "用时",
       "range": "{from, number} → {to, number}",
-      "reading": "{date} · {weight} kg",
+      "reading": "{date} · {weight} kg",
       "days": "{count, number} 天",
       "inProgress": "进行中"
     },

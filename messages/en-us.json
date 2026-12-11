@@ -1718,7 +1718,7 @@
       "firstReadings": "First weigh-ins",
       "elapsed": "Time",
       "range": "{from, number} → {to, number}",
-      "reading": "{date} · {weight} kg",
+      "reading": "{date} · {weight} kg",
       "days": "{count, plural, one {# day} other {# days}}",
       "inProgress": "In progress"
     },

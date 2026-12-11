@@ -11,7 +11,12 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
     format.dateTime(new Date(value), { dateStyle: 'medium', timeZone: 'UTC' })
   const reading = (value: { day: string; weight: number }) =>
     t('reading', {
-      date: day(value.day),
+      date: format.dateTime(new Date(value.day), {
+        year: 'numeric',
+        month: 'numeric',
+        day: 'numeric',
+        timeZone: 'UTC',
+      }),
       weight: format.number(value.weight, { maximumFractionDigits: 3, roundingMode: 'trunc' }),
     })
   const range = (from: number, to: number) => t('range', { from, to })
