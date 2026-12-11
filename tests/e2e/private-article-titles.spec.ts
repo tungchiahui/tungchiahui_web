@@ -12,6 +12,7 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
     const locked = list.locator(`[data-locked-article="${article.type}"]`)
     await expect(locked.getByRole('heading', { level: 2 })).toContainText(article.title)
     await expect(locked.getByTitle('登录后可见')).toBeVisible()
+    await expect(locked.getByText('登录后可见', { exact: true })).not.toHaveClass('sr-only')
     await expect(locked.locator('a, time, p, summary')).toHaveCount(0)
     const publicRow = list
       .locator(article.type === 'blog' ? 'li:not([data-locked-article])' : 'details')

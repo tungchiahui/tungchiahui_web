@@ -263,9 +263,13 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   await login.getByRole('button', { name: '登录', exact: true }).click()
   const chart = page.locator('#health-trend')
   const milestones = page.getByRole('region', { name: '每公斤用时' })
-  await expect(milestones.getByText('平均 5.0 天 / kg')).toBeVisible()
-  await expect(milestones.getByRole('row', { name: /90 → 89.*5 天/ })).toBeVisible()
-  await expect(milestones.getByRole('row', { name: /89 → 88.*进行中/ })).toBeVisible()
+  await expect(milestones.getByText('5.0 天 / kg', { exact: true })).toBeVisible()
+  const finishedStep = milestones.getByRole('listitem').filter({ hasText: '90 → 89' })
+  await expect(finishedStep.getByText('5 天', { exact: true })).toBeVisible()
+  await expect(finishedStep.locator('time')).toHaveCount(2)
+  const pendingStep = milestones.getByRole('listitem').filter({ hasText: '89 → 88' })
+  await expect(pendingStep.getByText('进行中', { exact: true })).toBeVisible()
+  await expect(pendingStep.locator('time')).toHaveCount(1)
   await milestones.screenshot({
     path: test.info().outputPath('health-weight-milestones-desktop.png'),
   })
