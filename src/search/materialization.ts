@@ -13,7 +13,11 @@ import {
 } from '../domain/persistence'
 import { localizeContentText } from '../i18n/content'
 import { localizeContentMarkdown } from '../i18n/content-markdown'
-import { projectMetadataSchema } from '../projects/contracts'
+import {
+  isProjectPreview,
+  projectMetadataSchema,
+  projectPreviewAnchor,
+} from '../projects/contracts'
 import { documentFieldSourceHash, translatedFieldsSchema } from '../translation/document-fields'
 
 const markdownNodeSchema = z
@@ -138,6 +142,9 @@ function localizedMarkdown(document: SearchSourceDocument, locale: Locale) {
 
 export function materializeSearchProjection(documentInput: unknown, locale: Locale) {
   const document = sourceDocumentSchema.parse(documentInput)
+  const routePath = isProjectPreview(document.rawFrontmatter)
+    ? `/projects#${projectPreviewAnchor(document.routePath)}`
+    : document.routePath
   const english = document.translations['en-us']
   const title =
     locale === 'en-us' &&
@@ -158,7 +165,7 @@ export function materializeSearchProjection(documentInput: unknown, locale: Loca
         headings: searchable.headings,
         locale,
         metadata,
-        routePath: document.routePath,
+        routePath,
         sourceHash: document.sourceHash,
         title,
       }),
@@ -172,7 +179,7 @@ export function materializeSearchProjection(documentInput: unknown, locale: Loca
     locale,
     metadata,
     projectionHash,
-    routePath: document.routePath,
+    routePath,
     sourceHash: document.sourceHash,
     sourceUpdatedAt: document.sourceUpdatedAt,
     title,

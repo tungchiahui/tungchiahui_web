@@ -1,6 +1,6 @@
 import { Client } from 'pg'
 import { z } from 'zod'
-import { CompositeContentHooks } from '../../src/content/hooks'
+import { CompositeContentHooks, RecordingContentHooks } from '../../src/content/hooks'
 import { ContentIngestionRepository } from '../../src/content/ingestion'
 import { PublicContentHooks } from '../../src/content/revalidation'
 import { ApplicationJobRepository } from '../../src/control-plane/application-jobs'
@@ -23,6 +23,10 @@ export async function verifyProjectPortfolio(connectionString: string, siteBaseU
         'local-only-phase6-revalidation-secret',
       ),
     ]),
+  )
+  const ingestionWithoutHooks = new ContentIngestionRepository(
+    connectionString,
+    new RecordingContentHooks(),
   )
   const route = '/projects/portfolio-lifecycle'
   async function read(path: string, expectedStatus = 200) {
@@ -49,14 +53,14 @@ export async function verifyProjectPortfolio(connectionString: string, siteBaseU
       id: 'project-portfolio-test',
       kind: 'service' as const,
     }
-    const apply = async (phase: number, contents?: string) => {
+    const apply = async (phase: number, contents?: string, repository = ingestion) => {
       const sourceCommit = `${String(phase)}${'d'.repeat(39)}`
       const created = await creator.createJob(
         { jobType: 'content_sync', payload: { sourceCommit } },
         actor,
         `portfolio:lifecycle:${phase}`,
       )
-      return ingestion.ingest(created.job.id, {
+      return repository.ingest(created.job.id, {
         sourceCommit,
         files: [...files, ...(contents ? [{ path: sourcePath, contents }] : [])],
       })
@@ -97,10 +101,8 @@ export async function verifyProjectPortfolio(connectionString: string, siteBaseU
       `${metadata}PortfolioOriginalMarker.\n\n## Contribution\n\nROS2_Control stays protected.`,
     )
     if (replay.changes.length) throw new Error('Project same-commit replay was not idempotent')
-    await apply(
-      2,
-      `${metadata}PortfolioUpdatedMarker.\n\n## Contribution\n\nROS2_Control stays protected.`,
-    )
+    const details = '\n\n## Contribution\n\nPortfolioFullTextMarker. ROS2_Control stays protected.'
+    await apply(2, `${metadata}PortfolioUpdatedMarker.${details}`)
     for (const locale of locales) {
       for (const path of ['/cv', '/projects', route]) {
         const html = await read(`/${locale}${path}`)
@@ -108,10 +110,50 @@ export async function verifyProjectPortfolio(connectionString: string, siteBaseU
           throw new Error(`Project update left stale ${locale}${path}`)
       }
     }
-    await apply(3)
+    const previewMetadata = metadata
+      .replace('project:', 'visibility: private\ndate: null\nproject:')
+      .replace('  order: 0', '  order: 0\n  period: 2026-01/present\n  cover: null')
+    const preview = await apply(
+      3,
+      `${previewMetadata}PortfolioPreviewMarker.${details}`,
+      ingestionWithoutHooks,
+    )
+    if (preview.changes.find((change) => change.routePath === route)?.documentId !== projectId)
+      throw new Error('Project preview changed the original project identity')
+
+    // These checks run before the search and page revalidation hooks. They
+    // exercise the transactional withdrawal of the old public projection.
+    for (const locale of locales) {
+      const oldSearch = await index.search({
+        locale,
+        contentType: 'project',
+        query: 'PortfolioFullTextMarker',
+      })
+      if (oldSearch.length) throw new Error(`Full project remained searchable in ${locale}`)
+      for (const path of ['/cv', '/projects']) {
+        const html = await read(`/${locale}${path}`)
+        if (!html.includes('PortfolioPreviewMarker') || html.includes('PortfolioUpdatedMarker'))
+          throw new Error(`Project preview left stale content in ${locale}${path}`)
+      }
+      await read(`/${locale}${route}`, 404)
+    }
+    await ingestion.deliverResultHooks(preview)
+    for (const locale of locales) {
+      const results = await index.search({
+        locale,
+        contentType: 'project',
+        query: 'PortfolioPreviewMarker',
+      })
+      if (results[0]?.route !== `/${locale}/projects#project-portfolio-lifecycle`)
+        throw new Error(`Project preview search did not point to the list in ${locale}`)
+    }
+    if ((await read('/sitemap.xml')).includes(route))
+      throw new Error('Project preview detail remained in sitemap')
+
+    await apply(4)
     for (const locale of locales) {
       for (const path of ['/cv', '/projects'])
-        if ((await read(`/${locale}${path}`)).includes('PortfolioUpdatedMarker'))
+        if ((await read(`/${locale}${path}`)).includes('PortfolioPreviewMarker'))
           throw new Error('Deleted project remained in shared list')
       await read(`/${locale}${route}`, 404)
       if (
@@ -120,7 +162,7 @@ export async function verifyProjectPortfolio(connectionString: string, siteBaseU
             locale,
             contentType: 'project',
             limit: 10,
-            query: 'PortfolioContractTag',
+            query: 'PortfolioPreviewMarker',
           })
         ).length
       )
@@ -128,15 +170,16 @@ export async function verifyProjectPortfolio(connectionString: string, siteBaseU
     }
     if ((await read('/sitemap.xml')).includes(route))
       throw new Error('Deleted project remained in sitemap')
-    const restored = await apply(4, `${metadata}PortfolioRestoredMarker.`)
+    const restored = await apply(5, `${metadata}PortfolioRestoredMarker.`)
     if (restored.changes.find((change) => change.routePath === route)?.documentId !== projectId)
       throw new Error('Restored project changed identity')
-    await apply(5)
+    await apply(6)
     console.log(
-      'Project portfolio lifecycle: PASS (all locales; create/replay/update/delete/restore; search and sitemap)',
+      'Project portfolio lifecycle: PASS (all locales; create/replay/update/preview/delete/restore; search and sitemap)',
     )
   } finally {
     await ingestion.close()
+    await ingestionWithoutHooks.close()
     await index.close()
     await searchHook.close()
     await creator.close()

@@ -2470,6 +2470,10 @@ body:has(.career-shell) {
 .cv-projects > li {
   min-width: 0;
 }
+.project-grid > li + li {
+  padding-top: 24px;
+  border-top: 1px solid #ededed;
+}
 .career-shell .project-card,
 .career-shell .cv-project {
   display: block;
@@ -2480,13 +2484,17 @@ body:has(.career-shell) {
   background: none;
   color: #333;
 }
-.career-shell .project-card:has(.project-cover),
+.career-shell .project-card:has(.project-cover) {
+  display: grid;
+  grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 3vw, 34px);
+}
 .career-shell .cv-project:has(.project-cover) {
   display: grid;
   grid-template-columns: 180px minmax(0, 1fr);
   gap: 26px;
 }
-.career-shell .project-card:hover,
 .career-shell .cv-project:hover {
   text-decoration: none;
 }
@@ -2497,6 +2505,17 @@ body:has(.career-shell) {
   object-fit: contain;
   border-radius: 0;
 }
+.project-card .project-cover {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #f6f6f5;
+}
+.project-card .project-cover img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
 .project-card-copy {
   min-width: 0;
 }
@@ -2505,8 +2524,11 @@ body:has(.career-shell) {
   color: #267cb9;
   overflow-wrap: anywhere;
 }
-.project-card:hover h3,
-.cv-project:hover h3 {
+.career-shell article.project-card h3,
+.career-shell article.cv-project h3 {
+  color: #333;
+}
+a.cv-project:hover h3 {
   text-decoration: underline;
 }
 .project-card-copy p {
@@ -2516,9 +2538,12 @@ body:has(.career-shell) {
 .project-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px;
-  color: #777;
-  font-size: 12px;
+  gap: 4px 12px;
+  color: #626262;
+  font-size: 13px;
+}
+.project-card-copy .project-meta {
+  margin-bottom: 6px;
 }
 .project-tags {
   display: flex;
@@ -2529,11 +2554,6 @@ body:has(.career-shell) {
   list-style: none;
   color: #666;
   font-size: 12px;
-}
-.project-read {
-  display: inline-block;
-  margin-top: 7px;
-  color: #267cb9;
 }
 .projects-empty {
   margin-top: 30px;
@@ -2574,7 +2594,10 @@ body:has(.career-shell) {
 .project-resources {
   display: flex;
   flex-wrap: wrap;
-  gap: 20px;
+  column-gap: 14px;
+}
+.project-card-copy .project-resources {
+  margin: 0 0 8px;
 }
 .career-shell .article-hero {
   margin-bottom: 30px;

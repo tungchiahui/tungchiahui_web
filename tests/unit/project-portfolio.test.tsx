@@ -5,7 +5,12 @@ import { contentSourcePathSchema } from '@/content/contracts'
 import { prepareContentSnapshot } from '@/content/markdown'
 import { developmentProjectFiles } from '@/database/project-seed'
 import { messagesForLocale } from '@/i18n/messages'
-import { featuredProjects, orderedProjects } from '@/projects/catalog'
+import {
+  featuredProjects,
+  orderedProjects,
+  projectMetadata,
+  projectPeriod,
+} from '@/projects/catalog'
 import { projectMetadataSchema } from '@/projects/contracts'
 import { materializeSearchProjection } from '@/search/materialization'
 import type { PublicDocument } from '@/server/public-content'
@@ -48,6 +53,149 @@ const first = projects.find((project) => project.routePath === '/projects/robot-
 if (!first) throw new Error('Missing project fixture')
 
 describe('Maintainable multilingual project portfolio', () => {
+  it('accepts null placeholders for optional project fields and keeps validation strict', () => {
+    const path = 'content/projects/nullable-fields.md'
+    const contents = [
+      '---',
+      'title: Robot project',
+      'visibility: public',
+      'date: null',
+      'project:',
+      '  featured: null',
+      '  order: null',
+      '  status: null',
+      '  period: 2026-09/present',
+      '  cover: null',
+      '  code: null',
+      '  demo: null',
+      '  video: null',
+      '  tags: null',
+      '---',
+      '',
+      'An overview.',
+    ].join('\n')
+    const [project] = prepareContentSnapshot({
+      sourceCommit,
+      files: [{ path, contents }],
+    }).documents
+    expect(project?.sourceUpdatedAt).toBeNull()
+    expect(project?.rawFrontmatter.project).toEqual({
+      featured: false,
+      order: 100,
+      status: 'ongoing',
+      tags: [],
+    })
+    expect(() =>
+      prepareContentSnapshot({
+        sourceCommit,
+        files: [{ path, contents: contents.replace('  video: null', '  unknown: null') }],
+      }),
+    ).toThrow('unknown')
+  })
+
+  it('stores only the preview paragraph and allowed metadata for private projects', () => {
+    const source = {
+      path: 'content/projects/preview.md',
+      contents: [
+        '---',
+        'title: Example robot',
+        'visibility: private',
+        'description: Hidden metadata',
+        'project:',
+        '  period: 2023-12/present',
+        '  cover: https://cdn.example.com/robot.webp',
+        '  code: https://github.com/example/robot',
+        '  demo: https://example.com/hidden-demo',
+        '  tags: [HiddenTag]',
+        '---',
+        '',
+        'Public **overview**.',
+        '',
+        '## Implementation details',
+        '',
+        'Hidden body text.',
+      ].join('\n'),
+    }
+    const snapshot = prepareContentSnapshot({ sourceCommit, files: [source] })
+    const preview = snapshot.documents[0]
+    if (!preview) throw new Error('Missing preview')
+    expect(preview.rawMarkdown).toBe('---\ntitle: "Example robot"\n---\n\nPublic **overview**.\n')
+    expect(preview.rawFrontmatter).toEqual({
+      title: 'Example robot',
+      project: {
+        cover: 'https://cdn.example.com/robot.webp',
+        code: 'https://github.com/example/robot',
+        featured: false,
+        order: 100,
+        status: 'ongoing',
+      },
+      projectPeriod: '2023-12/present',
+      projectPreview: true,
+    })
+    expect(projectPeriod(preview)).toBe('2023-12/present')
+    expect(projectMetadata(preview).tags).toEqual([])
+    expect(
+      prepareContentSnapshot({
+        sourceCommit,
+        files: [
+          {
+            ...source,
+            contents: source.contents.replace('visibility: private', 'visibility: public'),
+          },
+        ],
+      }).documents[0]?.rawMarkdown,
+    ).toContain('Hidden body text.')
+    expect(() =>
+      prepareContentSnapshot({
+        sourceCommit,
+        files: [
+          { ...source, contents: source.contents.replace('2023-12/present', '2023-12/2023-05') },
+        ],
+      }),
+    ).toThrow('Project end month')
+  })
+
+  it('shows a preview period and source link without making the project title a link', async () => {
+    const context = { locale: 'zh-cn', prefixed: true } as const
+    const preview = {
+      ...first,
+      rawFrontmatter: {
+        ...first.rawFrontmatter,
+        projectPeriod: '2023-12/present',
+        projectPreview: true,
+      },
+    }
+    render(await ProjectsPage({ context, documents: [preview] }))
+    expect(screen.getByText('2023年12月至今')).toBeVisible()
+    expect(screen.getByRole('heading', { name: preview.title }).closest('a')).toBeNull()
+    expect(screen.getByRole('link', { name: '源代码' })).toHaveAttribute(
+      'href',
+      'https://github.com/tungchiahui',
+    )
+    expect(screen.getByRole('heading', { name: preview.title }).closest('li')?.id).toBe(
+      'project-robot-navigation-fixture',
+    )
+    expect(
+      materializeSearchProjection(
+        {
+          contentType: preview.contentType,
+          id: preview.id,
+          rawFrontmatter: preview.rawFrontmatter,
+          rawMarkdown: preview.rawMarkdown,
+          routePath: preview.routePath,
+          sourceHash: preview.sourceHash,
+          sourcePath: preview.sourcePath,
+          sourceUpdatedAt: preview.sourceUpdatedAt,
+          title: preview.title,
+          translations: {},
+        },
+        'zh-cn',
+      ).routePath,
+    ).toBe('/projects#project-robot-navigation-fixture')
+    const sitemap = publicSitemap(new URL('https://www.tungchiahui.cn'), [preview])
+    expect(sitemap.some(({ url }) => url.endsWith(preview.routePath))).toBe(false)
+  })
+
   it('uses stable filenames and validates optional metadata without changing legacy routes', () => {
     expect(first.contentType).toBe('project')
     expect(contentSourcePathSchema.safeParse('content/projects/../private.md').success).toBe(false)

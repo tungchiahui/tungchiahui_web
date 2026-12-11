@@ -39,10 +39,17 @@ CV、成果列表与项目详情不展示浮动播放器，但不重置用户已
 ```markdown
 ---
 title: 我的机器人项目
+visibility: public
+date: null
 project:
   featured: true
   order: 10
   status: ongoing
+  period: 2023-12/present
+  cover: null
+  code: null
+  demo: null
+  video: null
   tags: [ROS2, STM32]
 ---
 
@@ -61,7 +68,7 @@ project:
 只写可验证的结果。图片、视频链接与相关技术文章可放在正文。
 ```
 
-只有 `title` 必填，`project` 整体可省略。没有封面时直接展示文字条目，不显示装饰性占位图。
+只有 `title` 必填，`project` 整体可省略。`date` 和 `project` 下的字段没有值时可以写 `null`，导入时沿用对应默认值。
 可选字段：
 
 | 字段 | 作用 |
@@ -70,14 +77,20 @@ project:
 | `order` | 默认 100，非负整数；精选项目优先，同组数字小的靠前 |
 | `status` | completed / ongoing / archived，页面自动本地化标签 |
 | `tags` | 技术标识，最多 12 个；各语言保持同一标识 |
-| `cover` | S3/CDN 的 HTTPS 图片地址；中文 Alt 使用项目标题的当前译名 |
-| `code` / `demo` / `video` | 可选 HTTPS 链接；未填写就不显示对应入口 |
-| 原有 `date` | 可选 authored date，不应伪造项目完成日；缺省时省略 |
+| `period` | 可选项目周期，格式为 `2022-06/2023-07` 或 `2023-12/present`，显示在列表、详情和 CV |
+| `cover` | 可选 HTTPS CDN 图片直链，支持静态图、GIF 和静态或动态 WebP |
+| `code` / `demo` / `video` | 可选 HTTPS 链接，填入 GitHub 地址即可显示源代码入口 |
+| 原有 `date` | 可选撰写日期，未知时填 `null` |
 
 正文推荐从简介开始，用二级标题展开；页面已经提供项目主标题。
 项目不接受 `path`；既有 Blog/Wiki 的 Frontmatter 约定不变。
-移除 `featured` 只从 CV 撤下，不影响完整列表。`archived` 是公开状态，不是草稿/隐私开关。
-内容仓库被采集的所有项目均公开；私有资料不要放入 Canonical 内容目录。
+移除 `featured` 只从 CV 撤下，不影响完整列表。`archived` 描述项目进度。
+Projects 优先按项目开始月份倒序显示，简历精选依旧按手工顺序排列。
+在顶层填 `visibility: private` 可将项目在网站上展示为公开预览。标题、周期、状态、封面和
+Markdown 正文开头的首段组成预览。正文应直接从简介开始，GitHub 保留完整内容。
+预览项目也会展示明确填写的 `project.code` 链接。
+私有项目直接在作品列表展示简介，搜索结果定位到对应条目。同步先裁剪项目正文和资源字段，
+再生成翻译与搜索索引。公开项目省略可见性即可。
 删除文件会通过原同步流程软删除项目并刷新 CV、列表、详情、搜索和 Sitemap。
 
 ## 翻译与发布
@@ -89,6 +102,7 @@ Git JSON Memory 可通过既有人工审阅/校验流程维护；付费执行仍
 
 先发布 Web/Worker 和 Expand Migration 0012，再提交项目 Content Commit。
 项目及 Memory Push 只执行 Content Sync，不需要重新构建网站。
+开始使用项目周期或预览可见性之前，先发布支持这些字段的 Web 和 Content Worker。
 首批两篇正文依据已有 CV 的 Robocon/AMR 经历整理，没有补充未确认的图片、演示或指标。
 本地 Seed 的 fixture 名称只用于测试，绝不能复制成生产经历。
 

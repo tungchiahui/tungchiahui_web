@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import { contentTypeSchema, localeSchema } from '../domain/persistence'
+import { contentTypeSchema, type Locale, localeSchema } from '../domain/persistence'
+
+export function searchProjectionLockKey(locale: Locale) {
+  return `search-projection:${locale}`
+}
 
 export const searchMatchedContextValues = ['title', 'heading', 'body', 'metadata'] as const
 export const searchMatchedContextSchema = z.enum(searchMatchedContextValues)

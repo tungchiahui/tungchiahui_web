@@ -9,11 +9,15 @@ import {
   documents,
   documentTranslations,
   ingestionRuns,
+  searchDocuments,
 } from '../database/schema'
 import { sourceCommitSchema } from '../domain/persistence'
 import { contentGlossary } from '../i18n/content-glossary'
 import { localizeContentMarkdown } from '../i18n/content-markdown'
+import { locales } from '../i18n/locales'
 import { redactTelemetryText } from '../observability/telemetry'
+import { isProjectPreview } from '../projects/contracts'
+import { searchProjectionLockKey } from '../search/contracts'
 import {
   documentFieldSourceHash,
   documentFieldTranslationVersion,
@@ -360,6 +364,30 @@ export class ContentIngestionRepository {
       )
       const { plan, usedIds } = planIdentity(existingDocuments, prepared.documents)
       const startedAt = new Date()
+
+      const reducedProjects = plan.flatMap(({ existing, incoming }) =>
+        existing &&
+        incoming.contentType === 'project' &&
+        isProjectPreview(incoming.rawFrontmatter) &&
+        !isProjectPreview(existing.rawFrontmatter)
+          ? [existing.id]
+          : [],
+      )
+      if (reducedProjects.length > 0) {
+        // Withdraw the old full-text projections and cache keys in the same
+        // transaction that replaces the full project with its public preview.
+        for (const locale of locales.toSorted()) {
+          await transaction.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtext(${searchProjectionLockKey(locale)}))`,
+          )
+        }
+        await transaction
+          .delete(searchDocuments)
+          .where(inArray(searchDocuments.documentId, reducedProjects))
+        await transaction.execute(
+          sql`UPDATE app.content_visibility_revision SET revision = revision + 1 WHERE singleton`,
+        )
+      }
 
       await transaction
         .insert(ingestionRuns)

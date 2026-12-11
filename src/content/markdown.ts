@@ -8,7 +8,8 @@ import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { parseDocument } from 'yaml'
 import { z } from 'zod'
-import { projectMetadataSchema } from '../projects/contracts'
+import { projectSourceMetadataSchema } from '../projects/contracts'
+import { segmentMarkdownForTranslation } from '../translation/segmentation'
 
 import {
   contentSnapshotSchema,
@@ -46,11 +47,12 @@ const frontmatterSchema = z
     date: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
+      .nullish()
+      .transform((date) => date ?? undefined),
     description: z.string().min(1).optional(),
     path: z.string().min(1).optional(),
     title: z.string().trim().min(1),
-    project: projectMetadataSchema.optional(),
+    project: projectSourceMetadataSchema.optional(),
     visibility: z.enum(['public', 'private']).optional(),
   })
   .strict()
@@ -144,6 +146,43 @@ function sourceDate(sourcePath: string, frontmatterDate: string | undefined) {
   return candidate === undefined ? null : new Date(`${candidate}T00:00:00.000Z`)
 }
 
+function projectContent(frontmatter: z.output<typeof frontmatterSchema>, contents: string) {
+  const { project, ...attributes } = frontmatter
+  const { period, ...metadata } = project ?? projectSourceMetadataSchema.parse({})
+  const timing = period === undefined ? {} : { projectPeriod: period }
+  if (frontmatter.visibility !== 'private') {
+    return {
+      rawFrontmatter: {
+        ...attributes,
+        ...(project === undefined ? {} : { project: metadata }),
+        ...timing,
+      },
+      rawMarkdown: contents,
+    }
+  }
+
+  // Preview fields are materialized before translation and indexing. The source
+  // blob stays intact in Git and in the worker's internal source cache.
+  const [, firstBodyBlock] = segmentMarkdownForTranslation(contents)
+  const intro = firstBodyBlock?.sourceAstType === 'paragraph' ? firstBodyBlock.sourceText : ''
+  const { code, cover, featured, order, status } = metadata
+  return {
+    rawFrontmatter: {
+      title: frontmatter.title,
+      project: {
+        ...(code === undefined ? {} : { code }),
+        ...(cover === undefined ? {} : { cover }),
+        featured,
+        order,
+        status,
+      },
+      ...timing,
+      projectPreview: true,
+    },
+    rawMarkdown: `---\ntitle: ${JSON.stringify(frontmatter.title)}\n---\n\n${intro}\n`,
+  }
+}
+
 function prepareDocument(
   sourceCommit: string,
   sourceFile: Readonly<{ contents: string; path: string }>,
@@ -157,19 +196,20 @@ function prepareDocument(
   if (contentType !== 'project' && frontmatter.project !== undefined) {
     throw new Error('Project presentation fields are only allowed in content/projects/*.md')
   }
-  if (contentType === 'project' && frontmatter.visibility !== undefined) {
-    throw new Error('Article visibility is only allowed on Blog and Wiki documents')
-  }
   if (contentType === 'project' && frontmatter.path !== undefined) {
     throw new Error('Project routes use the stable filename; omit frontmatter path')
   }
+  const projection =
+    contentType === 'project'
+      ? projectContent(frontmatter, sourceFile.contents)
+      : { rawFrontmatter: frontmatter, rawMarkdown: sourceFile.contents }
   const rawFrontmatter = Object.fromEntries(
-    Object.entries(frontmatter).filter((entry) => entry[1] !== undefined),
+    Object.entries(projection.rawFrontmatter).filter((entry) => entry[1] !== undefined),
   )
   return preparedContentDocumentSchema.parse({
     contentType,
     rawFrontmatter,
-    rawMarkdown: sourceFile.contents,
+    rawMarkdown: projection.rawMarkdown,
     routePath:
       contentType === 'project'
         ? `/projects/${basename(sourceFile.path, '.md')}`
@@ -177,9 +217,12 @@ function prepareDocument(
           ? blogRoute(sourceFile.path, frontmatter.path)
           : wikiRoute(sourceFile.path),
     sourceCommit,
-    sourceHash: createHash('sha256').update(sourceFile.contents).digest('hex'),
+    sourceHash: createHash('sha256').update(projection.rawMarkdown).digest('hex'),
     sourcePath: posix.normalize(sourceFile.path),
-    sourceUpdatedAt: sourceDate(sourceFile.path, frontmatter.date),
+    sourceUpdatedAt:
+      contentType === 'project' && frontmatter.visibility === 'private'
+        ? null
+        : sourceDate(sourceFile.path, frontmatter.date),
     title: frontmatter.title,
   })
 }

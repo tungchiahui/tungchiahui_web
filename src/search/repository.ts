@@ -5,7 +5,7 @@ import { createDatabaseClient } from '../database/client'
 import { contentTypeSchema, type Locale, localeSchema } from '../domain/persistence'
 import { locales } from '../i18n/locales'
 import { translatedFieldsSchema } from '../translation/document-fields'
-import { searchRequestSchema, searchResultSchema } from './contracts'
+import { searchProjectionLockKey, searchRequestSchema, searchResultSchema } from './contracts'
 import {
   materializeSearchProjection,
   type SearchProjection,
@@ -213,7 +213,7 @@ export class SearchIndexRepository {
     return this.#workerTransaction(async (client) => {
       for (const locale of requestedLocales) {
         await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-          `search-projection:${locale}`,
+          searchProjectionLockKey(locale),
         ])
       }
       const documents = await readSourceDocuments(client, documentIds)
@@ -244,7 +244,7 @@ export class SearchIndexRepository {
     return this.#workerTransaction(async (client) => {
       for (const locale of requestedLocales) {
         await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
-          `search-projection:${locale}`,
+          searchProjectionLockKey(locale),
         ])
       }
       const documents = await readSourceDocuments(client)

@@ -532,7 +532,8 @@
       "intro": "Engineering work in robot control and autonomous navigation, with a closer look at my contribution and implementation.",
       "selectedProjects": "Selected projects",
       "allProjects": "All projects",
-      "viewProject": "Explore project",
+      "period": "{start} – {end}",
+      "present": "Present",
       "viewCv": "View resume",
       "backProjects": "Back to all projects",
       "navigation": "Project navigation",
@@ -543,7 +544,7 @@
       "emptyTitle": "Project case studies coming soon",
       "emptyBody": "I am documenting project implementations and demonstrations. My resume covers the relevant experience in the meantime.",
       "selectedEmpty": "Project case studies are being prepared. Related project experience is listed below.",
-      "code": "Source code",
+      "code": "Code",
       "demo": "Live demo",
       "video": "Watch demo",
       "status": {

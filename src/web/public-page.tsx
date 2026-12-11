@@ -38,6 +38,7 @@ import { contentTypeSchema } from '@/domain/persistence'
 import { localizeContentText } from '@/i18n/content'
 import type { AppLocale } from '@/i18n/locales'
 import { emptyTechPayload } from '@/personal/contracts'
+import { isProjectPreview } from '@/projects/contracts'
 import { readCachedSearch } from '@/search/cache'
 import { type SearchResult, searchQuerySchema } from '@/search/contracts'
 import {
@@ -728,7 +729,7 @@ async function ArticlePage({
   const t = await getTranslations({ locale: context.locale, namespace: 'Web' })
   const publicDocument = await readCachedDocument(path, context.locale)
   const document = publicDocument ?? (await readPrivateArticle(path, context.locale))
-  if (!document) notFound()
+  if (!document || isProjectPreview(document.rawFrontmatter)) notFound()
   const [publicDocuments, privateDocuments, rendered] = await Promise.all([
     listCachedDocuments(document.contentType, context.locale),
     document.contentType === 'project'
@@ -738,7 +739,9 @@ async function ArticlePage({
       ? readCachedArticleMarkdown(publicDocument, context.locale)
       : renderArticleMarkdown(document, context.locale),
   ])
-  const all = [...publicDocuments, ...(privateDocuments ?? [])]
+  const all = [...publicDocuments, ...(privateDocuments ?? [])].filter(
+    (candidate) => !isProjectPreview(candidate.rawFrontmatter),
+  )
   const currentWikiGroup =
     document.contentType === 'wiki'
       ? groupWikiDocuments(all).find((group) => group.key === wikiDocumentKey(document))
@@ -987,7 +990,8 @@ export async function publicPageMetadata(
     })
   if (path.startsWith('/blog/') || path.startsWith('/wiki/') || path.startsWith('/projects/')) {
     const document = await readCachedDocument(path, locale)
-    if (!document) return { title: t('notFoundTitle'), robots: { index: false, follow: true } }
+    if (!document || isProjectPreview(document.rawFrontmatter))
+      return { title: t('notFoundTitle'), robots: { index: false, follow: true } }
     const sourceDescription = documentSummary(document) ?? document.title
     const description = localizeContentText(sourceDescription, locale)
     const title = localizeContentText(document.title, locale)

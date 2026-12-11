@@ -1,6 +1,7 @@
 import type { Metadata, MetadataRoute } from 'next'
 
 import { type AppLocale, locales } from '@/i18n/locales'
+import { isProjectPreview } from '@/projects/contracts'
 import type { PublicDocument } from '@/server/public-content'
 import { documentDate, documentSummary } from './content-compatibility'
 import { localeSwitchPath, specialPageSlugs } from './routes'
@@ -71,14 +72,16 @@ export function pageMetadata(
 
 export function publicSitemap(
   base: URL,
-  documents: readonly Pick<PublicDocument, 'routePath'>[],
+  documents: readonly Pick<PublicDocument, 'routePath' | 'rawFrontmatter'>[],
 ): MetadataRoute.Sitemap {
   const paths = new Set([
     '/',
     '/blog',
     '/wiki',
     ...specialPageSlugs.map((slug) => `/${slug}`),
-    ...documents.map((document) => document.routePath),
+    ...documents
+      .filter((document) => !isProjectPreview(document.rawFrontmatter))
+      .map((document) => document.routePath),
   ])
   // sourceUpdatedAt is the authored/frontmatter date, not a Git modification
   // timestamp. Omit lastmod until a reliable content-modification fact exists.

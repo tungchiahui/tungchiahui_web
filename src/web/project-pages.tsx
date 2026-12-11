@@ -2,10 +2,63 @@ import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { localizeContentText } from '@/i18n/content'
-import { orderedProjects, projectMetadata } from '@/projects/catalog'
+import { orderedProjects, projectMetadata, projectPeriod } from '@/projects/catalog'
+import { isProjectPreview, type ProjectMetadata, projectPreviewAnchor } from '@/projects/contracts'
 import type { PublicDocument, PublicDocumentSummary } from '@/server/public-content'
 import { documentDate, documentSummary } from './content-compatibility'
 import { type PublicRouteContext, withLocalePrefix } from './routes'
+
+type PortfolioTranslations = Awaited<ReturnType<typeof getTranslations<'Web.portfolio'>>>
+
+function ProjectResources({
+  metadata,
+  t,
+}: Readonly<{ metadata: ProjectMetadata; t: PortfolioTranslations }>) {
+  const resources = (['code', 'demo', 'video'] as const).filter((key) => metadata[key])
+  if (resources.length === 0) return null
+  return (
+    <div className="project-resources">
+      {resources.map((key) => (
+        <a href={metadata[key]} key={key} rel="noreferrer" target="_blank">
+          {t(key)}
+        </a>
+      ))}
+    </div>
+  )
+}
+
+function ProjectTiming({
+  context,
+  document,
+  t,
+}: Readonly<{
+  context: PublicRouteContext
+  document: PublicDocumentSummary
+  t: PortfolioTranslations
+}>) {
+  const period = projectPeriod(document)
+  const authoredDate = period === undefined ? documentDate(document) : undefined
+  const formatMonth = (yearMonth: string) =>
+    new Intl.DateTimeFormat(context.locale, {
+      month: 'long',
+      timeZone: 'UTC',
+      year: 'numeric',
+    }).format(new Date(`${yearMonth}-01T00:00:00Z`))
+  const periodText =
+    period === undefined
+      ? undefined
+      : t('period', {
+          start: formatMonth(period.slice(0, 7)),
+          end: period.endsWith('/present') ? t('present') : formatMonth(period.slice(8)),
+        })
+  return (
+    <div className="project-meta">
+      {periodText ? <span>{periodText}</span> : null}
+      {authoredDate ? <time dateTime={authoredDate}>{authoredDate}</time> : null}
+      <span>{t(`status.${projectMetadata(document).status}`)}</span>
+    </div>
+  )
+}
 
 export async function ProjectEntries({
   context,
@@ -22,35 +75,44 @@ export async function ProjectEntries({
       {documents.map((document) => {
         const meta = projectMetadata(document)
         const title = localizeContentText(document.title, context.locale)
-        return (
-          <li key={document.id}>
-            <Link
-              className={compact ? 'cv-project' : 'project-card'}
-              href={withLocalePrefix(document.routePath, context)}
-            >
-              {meta.cover ? (
-                <div className="project-cover">
-                  {/* biome-ignore lint/performance/noImgElement: author-owned HTTPS project media is validated at ingestion. */}
-                  <img alt="" src={meta.cover} loading="lazy" />
-                </div>
-              ) : null}
-              <div className="project-card-copy">
-                <div className="project-meta">
-                  <span>{t(`status.${meta.status}`)}</span>
-                  {documentDate(document) ? <time>{documentDate(document)}</time> : null}
-                </div>
-                <h3>{title}</h3>
-                <p>{localizeContentText(documentSummary(document) ?? '', context.locale)}</p>
-                {meta.tags.length > 0 ? (
-                  <ul className="project-tags" aria-label={t('technologies')}>
-                    {meta.tags.map((tag) => (
-                      <li key={tag}>{tag}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                {!compact ? <span className="project-read">{t('viewProject')}</span> : null}
+        const preview = isProjectPreview(document.rawFrontmatter)
+        const className = compact ? 'cv-project' : 'project-card'
+        const href = withLocalePrefix(document.routePath, context)
+        const content = (
+          <>
+            {meta.cover ? (
+              <div className="project-cover">
+                {/* biome-ignore lint/performance/noImgElement: author-owned HTTPS project media is validated at ingestion. */}
+                <img alt="" src={meta.cover} loading="lazy" />
               </div>
-            </Link>
+            ) : null}
+            <div className="project-card-copy">
+              <h3>{compact || preview ? title : <Link href={href}>{title}</Link>}</h3>
+              <ProjectTiming context={context} document={document} t={t} />
+              {!compact ? <ProjectResources metadata={meta} t={t} /> : null}
+              <p>{localizeContentText(documentSummary(document) ?? '', context.locale)}</p>
+              {meta.tags.length > 0 ? (
+                <ul className="project-tags" aria-label={t('technologies')}>
+                  {meta.tags.map((tag) => (
+                    <li key={tag}>{tag}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </>
+        )
+        return (
+          <li
+            key={document.id}
+            id={preview && !compact ? projectPreviewAnchor(document.routePath) : undefined}
+          >
+            {compact && !preview ? (
+              <Link className={className} href={href}>
+                {content}
+              </Link>
+            ) : (
+              <article className={className}>{content}</article>
+            )}
           </li>
         )
       })}
@@ -109,21 +171,13 @@ export async function ProjectDetailFrame({
         </div>
       ) : null}
       <div className="project-detail-meta">
-        <span>{t(`status.${meta.status}`)}</span>
+        <ProjectTiming context={context} document={document} t={t} />
         <ul className="project-tags" aria-label={t('technologies')}>
           {meta.tags.map((tag) => (
             <li key={tag}>{tag}</li>
           ))}
         </ul>
-        <div className="project-resources">
-          {(['code', 'demo', 'video'] as const).map((key) =>
-            meta[key] ? (
-              <a href={meta[key]} key={key} rel="noreferrer" target="_blank">
-                {t(key)}
-              </a>
-            ) : null,
-          )}
-        </div>
+        <ProjectResources metadata={meta} t={t} />
       </div>
       {children}
     </div>
