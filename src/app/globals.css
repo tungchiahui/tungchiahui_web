@@ -894,6 +894,10 @@
     @apply grid min-h-[7.25rem] content-center gap-2 py-4 sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center sm:gap-6 sm:py-5;
   }
 
+  .home-latest-items .blog-locked-entry {
+    @apply min-h-[3.75rem] grid-cols-1 gap-0.5 py-2.5;
+  }
+
   .locked-article-heading {
     @apply min-w-0 text-base leading-7 sm:text-lg;
     overflow-wrap: anywhere;
@@ -903,7 +907,11 @@
     @apply text-lg sm:text-xl;
   }
 
-  .locked-article-heading h2 {
+  .home-latest-items .locked-article-heading {
+    @apply text-sm leading-5 sm:text-sm;
+  }
+
+  .locked-article-heading :is(h2, h3) {
     @apply inline font-semibold;
   }
 

@@ -13,137 +13,109 @@ const measured = (
   id,
 })
 
+const onDay = (day: string, weight: number) => measured(`2026-11-${day}T08:00:00+08:00`, weight)
+
 describe('weight milestones', () => {
-  it('distinguishes one crossed integer band from a 0.1 kg drop', () => {
+  it('counts days between first appearances and includes rebounds until the next band', () => {
     const result = weightMilestones([
-      measured('2026-11-05T08:00:00+08:00', 87),
-      measured('2026-11-11T08:00:00+08:00', 86.9),
+      onDay('12', 83.9),
+      onDay('05', 85.8),
+      onDay('06', 86.1),
+      onDay('07', 85.5),
+      onDay('09', 84.9),
+      onDay('10', 85.2),
+      onDay('11', 84.2),
     ])
-    expect(result).toMatchObject({
-      period: { elapsedDays: 6 },
-      averageDaysPerBand: 6,
-      completedKilograms: 0,
-      achievements: [],
-      nextTarget: { kilogram: 1, weight: 86 },
-    })
-    expect(result.netLossKg).toBeCloseTo(0.1)
-    expect(result.averageDaysPerKg).toBeCloseTo(60)
+    expect(result.bands).toEqual([
+      {
+        band: { day: '2026-11-05', kilograms: 85 },
+        next: { day: '2026-11-09', kilograms: 84, elapsedDays: 4 },
+      },
+      {
+        band: { day: '2026-11-09', kilograms: 84 },
+        next: { day: '2026-11-12', kilograms: 83, elapsedDays: 3 },
+      },
+      { band: { day: '2026-11-12', kilograms: 83 }, next: null },
+    ])
   })
 
-  it('does not award a kilogram goal for a 0.6 kg drop across a band', () => {
-    const result = weightMilestones([
-      measured('2026-11-05T08:00:00+08:00', 85.5),
-      measured('2026-11-07T08:00:00+08:00', 84.9),
+  it('records a combined interval for skipped bands and preserves it through a later rebound', () => {
+    const result = weightMilestones([onDay('05', 85.8), onDay('08', 83.8), onDay('09', 84.2)])
+    expect(result.bands).toEqual([
+      {
+        band: { day: '2026-11-05', kilograms: 85 },
+        next: { day: '2026-11-08', kilograms: 83, elapsedDays: 3 },
+      },
+      { band: { day: '2026-11-08', kilograms: 83 }, next: null },
     ])
-    expect(result).toMatchObject({ completedKilograms: 0, averageDaysPerBand: 2 })
-    expect(result.netLossKg).toBeCloseTo(0.6)
-    expect(result.averageDaysPerKg).toBeCloseTo(2 / 0.6)
-  })
-
-  it('shows an actual average for a drop within the same integer band', () => {
-    const result = weightMilestones([
-      measured('2026-11-05T08:00:00+08:00', 86.9),
-      measured('2026-11-09T08:00:00+08:00', 86.1),
-    ])
-    expect(result).toMatchObject({ completedKilograms: 0, averageDaysPerBand: null })
-    expect(result.averageDaysPerKg).toBeCloseTo(5)
+    expect(result.netBandLoss).toBe(1)
+    expect(result.averageDaysPerBand).toBe(4)
   })
 
   it.each([
     ['2026-12-10', 83.8, 35, 7.4, 4.73, 4.375],
     ['2026-12-11', 83.6, 36, 7.6, 4.74, 4.5],
-  ])('uses a common period ending on %s', (day, weight, elapsedDays, net, pace, bandPace) => {
-    const result = weightMilestones([
-      measured(`${day}T08:00:00+08:00`, weight),
-      measured('2026-11-04T15:59:59Z', 93),
-      measured('2026-11-04T16:00:00Z', 91.2),
-      measured(`${day}T09:00:00+08:00`, 82, true),
-      measured(`${day}T10:00:00+08:00`, null),
-    ])
-    expect(result).toMatchObject({
-      period: { start: { day: '2026-11-05', weight: 91.2 }, end: { day, weight }, elapsedDays },
-      completedKilograms: 7,
-      achievements: [
-        {
-          firstKilogram: 1,
-          lastKilogram: 7,
-          firstTarget: 90.2,
-          lastTarget: 84.2,
-          reading: { day, weight },
-          elapsedDays,
-        },
+  ])(
+    'uses the first and latest valid readings for summaries ending on %s',
+    (day, weight, elapsedDays, net, pace, bandPace) => {
+      const result = weightMilestones([
+        measured(`${day}T08:00:00+08:00`, weight),
+        measured('2026-11-04T15:59:59Z', 93),
+        measured('2026-11-04T16:00:00Z', 91.2),
+        measured(`${day}T09:00:00+08:00`, 82, true),
+        measured(`${day}T10:00:00+08:00`, null),
+      ])
+      expect(result).toMatchObject({
+        period: { start: { day: '2026-11-05', weight: 91.2 }, end: { day, weight }, elapsedDays },
+        netBandLoss: 8,
+        averageDaysPerBand: bandPace,
+      })
+      expect(result.netLossKg).toBeCloseTo(net)
+      expect(result.averageDaysPerKg).toBeCloseTo(pace, 2)
+    },
+  )
+
+  it('uses the chosen Beijing start date, including same-day readings and later readings after gaps', () => {
+    const records = [
+      measured('2026-11-09T15:59:59Z', 86.2),
+      measured('2026-11-09T16:00:00Z', 85.8),
+      onDay('12', 84.9),
+      onDay('14', 83.3),
+    ]
+    expect(weightMilestones(records, '2026-11-10')).toMatchObject({
+      period: { start: { day: '2026-11-10', weight: 85.8 }, elapsedDays: 4 },
+      netLossKg: 2.5,
+      bands: [
+        { band: { kilograms: 85 } },
+        { band: { kilograms: 84 } },
+        { band: { kilograms: 83 } },
       ],
-      nextTarget: { kilogram: 8, weight: 83.2 },
-      averageDaysPerBand: bandPace,
     })
-    expect(result.netLossKg).toBeCloseTo(net)
-    expect(result.averageDaysPerKg).toBeCloseTo(pace, 2)
+    expect(weightMilestones(records, '2026-11-11')).toMatchObject({
+      period: { start: { day: '2026-11-12', weight: 84.9 }, elapsedDays: 2 },
+    })
+    expect(weightMilestones(records, '2026-11-15')).toMatchObject({ period: null, bands: [] })
   })
 
-  it('keeps first achievements through rebounds and uses the latest weight for the totals', () => {
+  it('counts zero days for two bands first reached on the same Beijing date', () => {
     const result = weightMilestones([
-      measured('2026-11-05T08:00:00+08:00', 91.2),
-      measured('2026-11-07T08:00:00+08:00', 89),
-      measured('2026-11-13T08:00:00+08:00', 90.8),
-      measured('2026-11-20T08:00:00+08:00', 90.1),
+      measured('2026-11-04T16:00:00Z', 87, false, 'earlier'),
+      measured('2026-11-04T16:00:00Z', 86.9, false, 'later'),
     ])
-    expect(result).toMatchObject({
-      period: { end: { day: '2026-11-20', weight: 90.1 }, elapsedDays: 15 },
-      completedKilograms: 2,
-      achievements: [{ firstKilogram: 1, lastKilogram: 2, elapsedDays: 2 }],
-      nextTarget: { kilogram: 3, weight: 88.2 },
-      averageDaysPerBand: 15,
-    })
-    expect(result.netLossKg).toBeCloseTo(1.1)
-    expect(result.averageDaysPerKg).toBeCloseTo(15 / 1.1)
-  })
-
-  it('uses exact decimal targets and orders repeated readings on the same Shanghai date', () => {
-    const result = weightMilestones([
-      measured('2026-11-04T16:00:00Z', 32.3, false, 'earlier'),
-      measured('2026-11-05T10:00:00+08:00', 31.3),
-      measured('2026-11-05T14:00:00+08:00', 30.3),
-      measured('2026-11-04T16:00:00Z', 32.2, true, 'excluded'),
-      measured('2026-11-04T16:00:00Z', 32.1, false, 'later'),
-    ])
-    expect(result).toMatchObject({
-      period: { start: { day: '2026-11-05', weight: 32.3 }, elapsedDays: 0 },
-      achievements: [
-        { firstKilogram: 1, lastTarget: 31.3, elapsedDays: 0 },
-        { firstKilogram: 2, lastTarget: 30.3, elapsedDays: 0 },
-      ],
-      averageDaysPerKg: 0,
-      averageDaysPerBand: 0,
+    expect(result.bands[0]).toEqual({
+      band: { day: '2026-11-05', kilograms: 87 },
+      next: { day: '2026-11-05', kilograms: 86, elapsedDays: 0 },
     })
   })
 
-  it('handles an empty period, an unfinished goal, and weight regain past the start', () => {
-    expect(weightMilestones([])).toMatchObject({
-      period: null,
-      netLossKg: null,
-      achievements: [],
-      nextTarget: null,
-      averageDaysPerKg: null,
-      averageDaysPerBand: null,
-    })
-    const only = measured('2026-11-05T08:00:00+08:00', 80.9)
-    expect(weightMilestones([only])).toMatchObject({
-      netLossKg: 0,
-      completedKilograms: 0,
-      nextTarget: { kilogram: 1, weight: 79.9 },
-      averageDaysPerKg: null,
-      averageDaysPerBand: null,
-    })
-    const regained = weightMilestones([
-      only,
-      measured('2026-11-09T08:00:00+08:00', 79.9),
-      measured('2026-11-12T08:00:00+08:00', 81.9),
-    ])
-    expect(regained).toMatchObject({
-      netLossKg: -1,
-      completedKilograms: 1,
-      averageDaysPerKg: null,
-      averageDaysPerBand: null,
-    })
+  it('keeps the current band in progress and distinguishes both averages', () => {
+    expect(weightMilestones([])).toMatchObject({ period: null, bands: [], netBandLoss: null })
+    const sameBand = weightMilestones([onDay('05', 86.9), onDay('09', 86.1)])
+    expect(sameBand.bands).toEqual([{ band: { day: '2026-11-05', kilograms: 86 }, next: null }])
+    expect(sameBand.averageDaysPerKg).toBeCloseTo(5)
+    expect(sameBand.averageDaysPerBand).toBeNull()
+    const integerBoundary = weightMilestones([onDay('05', 87), onDay('11', 86.9)])
+    expect(integerBoundary.averageDaysPerKg).toBeCloseTo(60)
+    expect(integerBoundary.averageDaysPerBand).toBe(6)
   })
 })

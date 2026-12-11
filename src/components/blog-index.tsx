@@ -11,6 +11,33 @@ import { ContentLink as Link } from './content-link'
 import { LockedArticleHeading } from './locked-article-titles'
 import { TrafficMetrics } from './traffic-metrics'
 
+export function LockedBlogEntry({
+  context,
+  entry,
+  hint,
+  heading = 'h2',
+}: {
+  context: PublicRouteContext
+  entry: LockedArticleIndexEntry
+  hint: string
+  heading?: 'h2' | 'h3'
+}) {
+  return (
+    <li className="blog-entry" data-locked-article="blog">
+      <div className="blog-locked-entry">
+        <div className="blog-entry-date">
+          {entry.date ? <time dateTime={entry.date}>{entry.date}</time> : null}
+        </div>
+        <LockedArticleHeading
+          title={localizeContentText(entry.title, context.locale)}
+          hint={hint}
+          heading={heading}
+        />
+      </div>
+    </li>
+  )
+}
+
 export async function BlogIndex({
   context,
   documents,
@@ -75,22 +102,13 @@ export async function BlogIndex({
         </div>
       ) : null}
       <ol className="blog-journal-grid">
-        {lockedEntries.map(({ title, canonicalTitle, date }) => (
-          <li
-            className="blog-entry"
-            data-locked-article="blog"
-            key={JSON.stringify([date, title, canonicalTitle])}
-          >
-            <div className="blog-locked-entry">
-              <div className="blog-entry-date">
-                {date ? <time dateTime={date}>{date}</time> : null}
-              </div>
-              <LockedArticleHeading
-                title={localizeContentText(title, context.locale)}
-                hint={t('privateArticleLogin')}
-              />
-            </div>
-          </li>
+        {lockedEntries.map((entry) => (
+          <LockedBlogEntry
+            context={context}
+            entry={entry}
+            hint={t('privateArticleLogin')}
+            key={JSON.stringify([entry.date, entry.title, entry.canonicalTitle])}
+          />
         ))}
         {documents.map((document, index) => {
           const latest = !query && index === 0

@@ -1,24 +1,19 @@
 import { useFormatter, useTranslations } from 'next-intl'
+import { useState } from 'react'
+import { z } from 'zod'
 import type { Measurement } from '@/health/contracts'
 import { weightMilestoneStart, weightMilestones } from '@/health/weight-milestones'
 
-const rowLayout =
-  'grid-cols-2 gap-x-3 px-5 sm:px-7 md:grid-cols-[minmax(8rem,1fr)_minmax(0,1.8fr)_minmax(6rem,0.8fr)] md:gap-x-6'
-const readingLayout = 'grid grid-cols-2 gap-x-4 md:max-w-lg'
+const startDateSchema = z.iso.date()
 
 export function HealthWeightMilestones({ records }: { records: readonly Measurement[] }) {
   const t = useTranslations('Health.weightMilestones')
   const health = useTranslations('Health')
   const format = useFormatter()
-  const {
-    period,
-    achievements,
-    nextTarget,
-    netLossKg,
-    completedKilograms,
-    averageDaysPerKg,
-    averageDaysPerBand,
-  } = weightMilestones(records)
+  const [dateInput, setDateInput] = useState<string>(weightMilestoneStart)
+  const startDate = startDateSchema.safeParse(dateInput).data ?? weightMilestoneStart
+  const { period, bands, netLossKg, netBandLoss, averageDaysPerKg, averageDaysPerBand } =
+    weightMilestones(records, startDate)
   const weight = (value: number) => format.number(value, { maximumFractionDigits: 3 })
   const pace = (value: number | null) =>
     value === null
@@ -50,26 +45,19 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
       unit: kg,
     },
     {
-      label: t('completedLabel'),
-      value: format.number(completedKilograms),
-      unit: t('completedUnit', { count: completedKilograms }),
+      label: t('totalDays'),
+      value: period ? format.number(period.elapsedDays) : '—',
+      unit: t('dayUnit', { count: period?.elapsedDays ?? 0 }),
+    },
+    {
+      label: t('bandLoss'),
+      value: netBandLoss === null ? '—' : format.number(netBandLoss),
+      unit: t('bandCountUnit', { count: Math.abs(netBandLoss ?? 0) }),
     },
   ]
-  const rows = [
-    ...achievements,
-    ...(nextTarget
-      ? [
-          {
-            firstKilogram: nextTarget.kilogram,
-            lastKilogram: nextTarget.kilogram,
-            firstTarget: nextTarget.weight,
-            lastTarget: nextTarget.weight,
-            reading: null,
-            elapsedDays: null,
-          },
-        ]
-      : []),
-  ]
+  const bandLabel = (band: number) => t('bandLabel', { band: format.number(band) })
+  const bandRange = (from: number, to: number) =>
+    t('weightRange', { from: bandLabel(from), to: bandLabel(to) })
 
   return (
     <section
@@ -77,10 +65,33 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
       className="min-w-0 overflow-hidden rounded-2xl border bg-card"
     >
       <header className="space-y-4 bg-primary/[0.045] px-5 py-5 sm:px-7 sm:py-6">
-        <div className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="health-weight-milestones" className="font-bold text-xl tracking-tight">
             {t('title')}
           </h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <label className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm">
+              {t('startDate')}
+              <input
+                type="date"
+                className="h-9 min-w-0 rounded-md border bg-background px-2 tabular-nums focus-visible:outline-2 focus-visible:outline-primary"
+                value={dateInput}
+                onChange={(event) => setDateInput(event.target.value)}
+                onBlur={() => setDateInput(startDate)}
+              />
+            </label>
+            {startDate !== weightMilestoneStart && (
+              <button
+                type="button"
+                className="rounded-sm py-1 font-medium text-primary text-xs hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={() => setDateInput(weightMilestoneStart)}
+              >
+                {t('resetStartDate')}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="space-y-1.5">
           {period ? (
             <>
               <p className="flex flex-wrap gap-x-3 gap-y-0.5 font-medium text-sm tabular-nums">
@@ -88,7 +99,6 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
                   {t('period', {
                     from: calendarDate(period.start.day),
                     to: calendarDate(period.end.day),
-                    days: period.elapsedDays,
                   })}
                 </span>
                 <span className="whitespace-nowrap">
@@ -105,12 +115,12 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
             </>
           ) : (
             <p className="text-muted-foreground text-sm">
-              {t('empty', { date: calendarDate(weightMilestoneStart) })}
+              {t('empty', { date: calendarDate(startDate) })}
             </p>
           )}
         </div>
         {period && (
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-4 border-t pt-4 tabular-nums md:grid-cols-4 md:gap-x-5">
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-4 border-t pt-4 tabular-nums sm:grid-cols-3 md:gap-x-5 lg:grid-cols-5">
             {metrics.map(({ label, value, unit, primary }) => (
               <div key={label} className="flex min-w-0 flex-col gap-1.5">
                 <dt className="grow font-medium text-muted-foreground text-xs leading-4">
@@ -129,98 +139,72 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
           </dl>
         )}
       </header>
-      {rows.length > 0 && (
+      {bands.length > 0 && (
         <>
-          <p className="border-t px-5 py-3 text-muted-foreground text-xs leading-5 sm:px-7">
-            {t('goalHelp')}
+          <p
+            id="health-weight-band-help"
+            className="border-t px-4 py-3 text-muted-foreground text-xs leading-5 sm:px-7"
+          >
+            {t('intervalHelp')}
           </p>
-          <div
-            aria-hidden="true"
-            className={`${rowLayout} hidden border-t py-3 font-medium text-muted-foreground text-xs md:grid`}
+          <table
+            aria-describedby="health-weight-band-help"
+            className="w-full table-fixed border-t tabular-nums"
           >
-            <span>{t('target')}</span>
-            <div className={readingLayout}>
-              <span>{t('achievedAt')}</span>
-              <span>{t('actualReading')}</span>
-            </div>
-            <span className="text-right">{t('elapsed')}</span>
-          </div>
-          <ol
-            aria-label={t('target')}
-            className="list-decimal divide-y border-t tabular-nums marker:text-transparent"
-          >
-            {rows.map(
-              ({ firstKilogram, lastKilogram, firstTarget, lastTarget, reading, elapsedDays }) => (
-                <li
-                  key={firstKilogram}
-                  className={`${rowLayout} grid gap-y-3 py-4 md:items-center`}
-                >
-                  <div>
-                    <p className="font-semibold text-lg tracking-tight">
-                      {firstKilogram === lastKilogram
-                        ? weight(firstTarget)
-                        : t('weightRange', {
-                            from: weight(firstTarget),
-                            to: weight(lastTarget),
-                          })}{' '}
+            <thead className="border-b text-muted-foreground text-xs">
+              <tr>
+                <th scope="col" className="w-[46%] py-3 pl-4 text-start font-medium sm:pl-7">
+                  {t('band')}
+                </th>
+                <th scope="col" className="w-[28%] py-3 text-start font-medium">
+                  {t('firstSeen')}
+                </th>
+                <th scope="col" className="py-3 pr-4 text-end font-medium sm:pr-7">
+                  {t('elapsed')}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {bands.map(({ band, next }) => {
+                const skipped = next ? band.kilograms - next.kilograms - 1 : 0
+                return (
+                  <tr key={band.kilograms}>
+                    <th scope="row" className="py-3 pl-4 text-start font-semibold text-sm sm:pl-7">
+                      {next ? bandRange(band.kilograms, next.kilograms) : bandLabel(band.kilograms)}{' '}
                       <span className="font-normal text-muted-foreground text-xs">{kg}</span>
-                    </p>
-                    <p className="text-muted-foreground text-xs">
-                      {firstKilogram === lastKilogram
-                        ? t('oneGoal', { count: lastKilogram })
-                        : t('multipleGoals', { from: firstKilogram, to: lastKilogram })}
-                    </p>
-                  </div>
-                  <dl
-                    className={`${readingLayout} col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1`}
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <dt className="text-muted-foreground text-xs md:sr-only">
-                        {t('achievedAt')}
-                      </dt>
-                      <dd className="text-sm">
-                        {reading ? (
-                          <time dateTime={reading.day}>{calendarDate(reading.day)}</time>
-                        ) : (
-                          '—'
-                        )}
-                      </dd>
-                    </div>
-                    <div className="min-w-0 space-y-0.5">
-                      <dt className="text-muted-foreground text-xs md:sr-only">
-                        {t('actualReading')}
-                      </dt>
-                      <dd className="text-sm">
-                        {reading ? (
-                          <>
-                            {weight(reading.weight)}{' '}
-                            <span className="text-muted-foreground text-xs">{kg}</span>
-                          </>
-                        ) : (
-                          '—'
-                        )}
-                      </dd>
-                    </div>
-                  </dl>
-                  <div className="col-start-2 row-start-1 flex min-w-0 items-center justify-end md:col-start-3">
-                    {elapsedDays === null ? (
-                      <p className="flex items-center gap-1.5 font-medium text-primary text-sm">
-                        <span
-                          className="size-2 shrink-0 rounded-full border border-current"
-                          aria-hidden="true"
-                        />
-                        {t('inProgress')}
-                      </p>
-                    ) : (
-                      <p className="whitespace-nowrap font-semibold text-base">
-                        {t('days', { count: elapsedDays })}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              ),
-            )}
-          </ol>
+                      {next && skipped > 0 && (
+                        <span className="mt-1 block pr-2 font-normal text-muted-foreground text-xs">
+                          {t('missingReading', {
+                            range:
+                              skipped === 1
+                                ? bandLabel(band.kilograms - 1)
+                                : bandRange(band.kilograms - 1, next.kilograms + 1),
+                          })}
+                        </span>
+                      )}
+                    </th>
+                    <td className="py-3 text-sm">
+                      <time dateTime={band.day}>{calendarDate(band.day)}</time>
+                    </td>
+                    <td className="py-3 pr-4 text-end font-semibold text-sm sm:pr-7">
+                      {next ? (
+                        <>
+                          {t('days', { count: next.elapsedDays })}
+                          {skipped > 0 && (
+                            <span className="mt-1 block font-normal text-muted-foreground text-xs">
+                              {t('combinedBands', { count: skipped + 1 })}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="font-medium text-primary">{t('inProgress')}</span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </>
       )}
     </section>
