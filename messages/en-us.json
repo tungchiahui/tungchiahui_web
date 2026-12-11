@@ -1718,6 +1718,7 @@
       "band": "Weight bands",
       "startReading": "Starting weigh-in",
       "endReading": "Ending weigh-in",
+      "elapsed": "Time",
       "empty": "No valid weigh-ins since the start date.",
       "range": "{from, number} → {to, number}",
       "days": "{count, plural, one {# day} other {# days}}",

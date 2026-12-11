@@ -1718,6 +1718,7 @@
       "band": "體重檔位",
       "startReading": "起點實測",
       "endReading": "到達實測",
+      "elapsed": "用時",
       "empty": "起算日以來暫無有效體重量測紀錄。",
       "range": "{from, number} → {to, number}",
       "days": "{count, number} 天",

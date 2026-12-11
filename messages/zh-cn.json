@@ -1718,6 +1718,7 @@
       "band": "体重档位",
       "startReading": "起点实测",
       "endReading": "到达实测",
+      "elapsed": "用时",
       "empty": "起算日以来暂无有效称重记录。",
       "range": "{from, number} → {to, number}",
       "days": "{count, number} 天",
