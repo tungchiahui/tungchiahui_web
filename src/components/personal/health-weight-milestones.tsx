@@ -153,13 +153,16 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
           >
             <thead className="border-b text-muted-foreground text-xs">
               <tr>
-                <th scope="col" className="w-[46%] py-3 pl-4 text-start font-medium sm:pl-7">
+                <th scope="col" className="w-[32%] py-3 pl-3 text-start font-medium sm:pl-7">
                   {t('band')}
                 </th>
-                <th scope="col" className="w-[28%] py-3 text-start font-medium">
+                <th scope="col" className="w-[24%] py-3 text-start font-medium">
                   {t('firstSeen')}
                 </th>
-                <th scope="col" className="py-3 pr-4 text-end font-medium sm:pr-7">
+                <th scope="col" className="w-[26%] py-3 text-start font-medium">
+                  {t('nextFirstSeen')}
+                </th>
+                <th scope="col" className="py-3 pr-3 text-end font-medium sm:pr-7">
                   {t('elapsed')}
                 </th>
               </tr>
@@ -169,7 +172,10 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
                 const skipped = next ? band.kilograms - next.kilograms - 1 : 0
                 return (
                   <tr key={band.kilograms}>
-                    <th scope="row" className="py-3 pl-4 text-start font-semibold text-sm sm:pl-7">
+                    <th
+                      scope="row"
+                      className="py-3 pr-2 pl-3 text-start font-semibold text-xs sm:pl-7 sm:text-sm"
+                    >
                       {next ? bandRange(band.kilograms, next.kilograms) : bandLabel(band.kilograms)}{' '}
                       <span className="font-normal text-muted-foreground text-xs">{kg}</span>
                       {next && skipped > 0 && (
@@ -183,10 +189,17 @@ export function HealthWeightMilestones({ records }: { records: readonly Measurem
                         </span>
                       )}
                     </th>
-                    <td className="py-3 text-sm">
+                    <td className="py-3 text-xs sm:text-sm">
                       <time dateTime={band.day}>{calendarDate(band.day)}</time>
                     </td>
-                    <td className="py-3 pr-4 text-end font-semibold text-sm sm:pr-7">
+                    <td className="py-3 text-xs sm:text-sm">
+                      {next ? (
+                        <time dateTime={next.day}>{calendarDate(next.day)}</time>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 text-end font-semibold text-xs sm:pr-7 sm:text-sm">
                       {next ? (
                         <>
                           {t('days', { count: next.elapsedDays })}
