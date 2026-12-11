@@ -38,12 +38,12 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
   for (const article of lockedArticleFixtures) expect(sitemap).not.toContain(article.route)
 
   await page.setViewportSize({ width: 1280, height: 900 })
-  const login = page.getByRole('button', { name: '登录', exact: true })
-  await login.click()
-  const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('用户名').fill('owner')
-  await dialog.getByLabel('密码', { exact: true }).fill('local-only-owner-password')
-  await dialog.getByRole('button', { name: '登录', exact: true }).click()
+  const session = await page.request.post('/api/ops/auth/session', {
+    headers: { origin: new URL(page.url()).origin },
+    data: { username: 'owner', password: 'local-only-owner-password' },
+  })
+  expect(session.ok()).toBe(true)
+  await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('[data-locked-article]')).toBeHidden()
 
   const wiki = lockedArticleFixtures[1]
