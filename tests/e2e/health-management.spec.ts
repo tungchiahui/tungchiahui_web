@@ -274,10 +274,16 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   await expect(milestones.getByText('10.00 天 / 档', { exact: true })).toBeVisible()
   const finishedStep = milestones.getByRole('row').filter({ hasText: '90.x → 89.x' })
   await expect(finishedStep.getByText('5 天', { exact: true })).toBeVisible()
-  await expect(finishedStep.locator('time')).toHaveAttribute('datetime', '2026-11-05')
+  await expect(milestones.getByRole('columnheader', { name: '本档首次出现' })).toBeVisible()
+  await expect(milestones.getByRole('columnheader', { name: '更低档首次出现' })).toBeVisible()
+  const finishedDates = finishedStep.locator('time')
+  await expect(finishedDates).toHaveCount(2)
+  await expect(finishedDates.nth(0)).toHaveAttribute('datetime', '2026-11-05')
+  await expect(finishedDates.nth(1)).toHaveAttribute('datetime', '2026-11-10')
   const pendingStep = milestones.getByRole('row').filter({ hasText: '进行中' })
   await expect(pendingStep.getByRole('rowheader')).toHaveText('89.x kg')
   await expect(pendingStep.locator('time')).toHaveAttribute('datetime', '2026-11-10')
+  await expect(pendingStep.getByRole('cell', { name: '—', exact: true })).toBeVisible()
   await startDate.fill('2026-11-10')
   await expect(finishedStep).toHaveCount(0)
   await expect(summary.getByText('5 天', { exact: true })).toBeVisible()
@@ -293,10 +299,12 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   })
   const originalViewport = page.viewportSize()
   if (originalViewport) {
-    await page.setViewportSize({ width: 390, height: 844 })
-    expect(await milestones.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
-      true,
-    )
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(
+        await milestones.evaluate((element) => element.scrollWidth <= element.clientWidth),
+      ).toBe(true)
+    }
     await milestones.screenshot({
       path: test.info().outputPath('health-weight-milestones-mobile.png'),
     })
