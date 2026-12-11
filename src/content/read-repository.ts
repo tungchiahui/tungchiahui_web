@@ -42,6 +42,26 @@ const publicDocumentSummarySchema = publicDocumentSchema
   .omit({ rawMarkdown: true, localizedMarkdown: true })
   .extend({ summary: z.string().optional() })
 
+const lockedArticleIndexEntrySchema = z.strictObject({
+  title: z.string().min(1),
+  canonicalTitle: z.string().min(1),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/u)
+    .nullable(),
+  wikiGroup: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/u)
+    .nullable(),
+  wikiIndex: z.boolean(),
+  chapterOrder: z
+    .string()
+    .regex(/^\d{4}(?:-\d{4})*$/u)
+    .nullable(),
+})
+
+export type LockedArticleIndexEntry = Readonly<z.infer<typeof lockedArticleIndexEntrySchema>>
+
 export type PublicDocumentSummary = Readonly<z.infer<typeof publicDocumentSummarySchema>>
 
 export function summarizePublicDocument(document: PublicDocument) {
@@ -211,6 +231,25 @@ export class PublicContentRepository {
       .array(z.object({ title: z.string().min(1) }))
       .parse(result.rows)
       .map(({ title }) => title)
+  }
+
+  async listLockedIndex(contentType: 'blog' | 'wiki', locale: AppLocale) {
+    const result = await this.#client.database.transaction(async (transaction) => {
+      await transaction.execute(sql`SET LOCAL ROLE site_app`)
+      return transaction.execute(sql`
+        SELECT DISTINCT
+          CASE WHEN ${locale === 'en-us'} THEN coalesce(english_title, title) ELSE title END AS title,
+          title AS "canonicalTitle",
+          display_date AS date,
+          wiki_group AS "wikiGroup",
+          wiki_index AS "wikiIndex",
+          chapter_order AS "chapterOrder"
+        FROM app.locked_article_index
+        WHERE content_type = ${contentType}
+        ORDER BY date DESC NULLS LAST, title, "canonicalTitle", "wikiGroup", "wikiIndex", "chapterOrder"
+      `)
+    })
+    return z.array(lockedArticleIndexEntrySchema).parse(result.rows)
   }
 
   async list(contentType: ContentType, locale: AppLocale) {

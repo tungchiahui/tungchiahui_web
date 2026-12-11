@@ -12,11 +12,13 @@ import type { PublicDocument, PublicDocumentSummary } from '@/server/public-cont
 
 const chapterOrderPattern = /^(\d{4}(?:-\d{4})*)-/
 
-export type NumberedWikiDocument = Readonly<{
+type WikiChapterTitle = Pick<PublicDocumentSummary, 'title' | 'canonicalTitle'>
+
+export type NumberedWikiDocument<Document = PublicDocumentSummary> = Readonly<{
   chapter: string | undefined
   chapterDepth: number
   chapterOrder: string | undefined
-  document: PublicDocumentSummary
+  document: Document
   isIndex: boolean
 }>
 
@@ -36,8 +38,8 @@ function parseChapterOrder(document: PublicDocumentSummary) {
 }
 
 export function compareWikiChapterOrders(
-  left: Pick<NumberedWikiDocument, 'chapterOrder' | 'document'>,
-  right: Pick<NumberedWikiDocument, 'chapterOrder' | 'document'>,
+  left: Pick<NumberedWikiDocument<WikiChapterTitle>, 'chapterOrder' | 'document'>,
+  right: Pick<NumberedWikiDocument<WikiChapterTitle>, 'chapterOrder' | 'document'>,
 ) {
   const leftParts = left.chapterOrder?.split('-').map(Number) ?? []
   const rightParts = right.chapterOrder?.split('-').map(Number) ?? []
@@ -54,18 +56,10 @@ export function compareWikiChapterOrders(
   )
 }
 
-function numberWikiChapters(documents: readonly PublicDocumentSummary[]) {
-  const entries = documents.map((document) => {
-    const chapterOrder = parseChapterOrder(document)
-    return {
-      chapterOrder,
-      document,
-      isIndex: sourceFilename(document.sourcePath) === 'index',
-    }
-  })
-  const chapterEntries = entries
-    .filter((entry) => !entry.isIndex)
-    .toSorted(compareWikiChapterOrders)
+export function numberWikiChapters<Document extends WikiChapterTitle>(
+  entries: readonly Pick<NumberedWikiDocument<Document>, 'chapterOrder' | 'document'>[],
+) {
+  const chapterEntries = entries.toSorted(compareWikiChapterOrders)
   const siblingOrders = new Map<string, Set<number>>()
   for (const entry of chapterEntries) {
     const parts = entry.chapterOrder?.split('-').map(Number) ?? []
@@ -87,7 +81,7 @@ function numberWikiChapters(documents: readonly PublicDocumentSummary[]) {
       ),
     )
   }
-  return chapterEntries.map((entry): NumberedWikiDocument => {
+  return chapterEntries.map((entry): NumberedWikiDocument<Document> => {
     const parts = entry.chapterOrder?.split('-').map(Number) ?? []
     const chapter = parts
       .map((part, index) => siblingIndexes.get(parts.slice(0, index).join('-'))?.get(part))
@@ -116,7 +110,16 @@ export function groupWikiDocuments(
       .map(([key, entries]): WikiDocumentGroup => {
         const index = entries.find((entry) => sourceFilename(entry.sourcePath) === 'index')
         return Object.freeze({
-          chapters: Object.freeze(numberWikiChapters(entries)),
+          chapters: Object.freeze(
+            numberWikiChapters(
+              entries
+                .filter((entry) => sourceFilename(entry.sourcePath) !== 'index')
+                .map((document) => ({
+                  chapterOrder: parseChapterOrder(document),
+                  document,
+                })),
+            ),
+          ),
           index,
           key,
           title: index?.title ?? entries[0]?.wikiGroupTitle ?? entries[0]?.title ?? key,

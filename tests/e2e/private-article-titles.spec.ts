@@ -1,4 +1,4 @@
-import { lockedArticleFixtures } from '../fixtures/locked-articles'
+import { lockedArticleFixtures, lockedWikiChapters } from '../fixtures/locked-articles'
 import { expect, test } from './fixtures'
 
 test('pins locked titles on both lists and sorts readable articles after sign-in', async ({
@@ -10,12 +10,15 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
     const listSelector = article.type === 'blog' ? '.blog-journal-grid' : '.wiki-document-list'
     const list = page.locator(listSelector)
     const locked = list.locator(`[data-locked-article="${article.type}"]`)
-    await expect(locked.getByRole('heading', { level: 2 })).toContainText(article.title)
-    await expect(locked.getByTitle('登录后可见')).toBeVisible()
-    await expect(locked.getByText('登录后可见', { exact: true })).not.toHaveClass('sr-only')
-    await expect(locked.locator('a, time, p, summary')).toHaveCount(0)
+    const header = locked.locator(article.type === 'blog' ? '.blog-locked-entry' : 'summary')
+    await expect(header.getByText(article.title, { exact: true })).toBeVisible()
+    await expect(header.locator('.locked-article-badge')).toHaveText('登录后可见')
+    await expect(header.locator('time')).toHaveText(article.date)
+    await expect(locked.locator('a, p')).toHaveCount(0)
     const publicRow = list
-      .locator(article.type === 'blog' ? 'li:not([data-locked-article])' : 'details')
+      .locator(
+        article.type === 'blog' ? 'li:not([data-locked-article])' : '[data-wiki-document="index"]',
+      )
       .first()
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
@@ -34,9 +37,28 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
     expect(html).not.toContain(article.route)
     expect(html).not.toContain(article.body)
     expect((await page.request.get(article.route)).status()).toBe(404)
+    if (article.type === 'wiki') {
+      await expect(header.getByText('展开', { exact: true })).toBeVisible()
+      await header.click()
+      await expect(header.getByText('收起', { exact: true })).toBeVisible()
+      const chapterRows = locked.locator('.wiki-locked-chapter')
+      await expect(chapterRows).toHaveCount(3)
+      for (const [index, chapter] of lockedWikiChapters.entries()) {
+        const row = chapterRows.nth(index + 1)
+        await expect(row.getByText(chapter.title, { exact: true })).toBeVisible()
+        await expect(row.locator('time')).toHaveText(chapter.date)
+        await expect(row.locator('.wiki-chapter-number')).toHaveText(index === 0 ? '1' : '1.1')
+        await expect(row.locator('.locked-article-badge')).toHaveText('登录后可见')
+        expect(html).not.toContain(chapter.route)
+        expect(html).not.toContain(chapter.sourcePath)
+        expect(html).not.toContain(chapter.body)
+        expect((await page.request.get(chapter.route)).status()).toBe(404)
+      }
+    }
   }
   const sitemap = await (await page.request.get('/sitemap.xml')).text()
-  for (const article of lockedArticleFixtures) expect(sitemap).not.toContain(article.route)
+  for (const article of [...lockedArticleFixtures, ...lockedWikiChapters])
+    expect(sitemap).not.toContain(article.route)
 
   await page.setViewportSize({ width: 1280, height: 900 })
   const session = await page.request.post('/api/ops/auth/session', {
@@ -55,6 +77,8 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
   expect(wikiDates[0]).not.toBe('2000-01-01')
   expect(wikiDates).toEqual(wikiDates.toSorted().reverse())
   await wikiCard.locator('summary').click()
+  await expect(wikiCard.getByRole('link', { name: /Locked nested checklist/ })).toBeVisible()
+
   await wikiCard.getByRole('link', { name: /文档首页/ }).click()
   await expect(page.getByText(wiki.body)).toBeVisible()
 

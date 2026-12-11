@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react'
 
 import { localizeContentText } from '@/i18n/content'
 import type { SearchResult } from '@/search/contracts'
-import type { PublicDocumentSummary } from '@/server/public-content'
+import type { LockedArticleIndexEntry, PublicDocumentSummary } from '@/server/public-content'
 import { documentDate, documentSummary, trafficPaths } from '@/web/content-compatibility'
 import { type PublicRouteContext, withLocalePrefix } from '@/web/routes'
 import { ContentLink as Link } from './content-link'
@@ -14,7 +14,7 @@ import { TrafficMetrics } from './traffic-metrics'
 export async function BlogIndex({
   context,
   documents,
-  lockedTitles,
+  lockedEntries,
   query,
   total,
   searchResults,
@@ -22,7 +22,7 @@ export async function BlogIndex({
 }: Readonly<{
   context: PublicRouteContext
   documents: readonly PublicDocumentSummary[]
-  lockedTitles: readonly string[]
+  lockedEntries: readonly LockedArticleIndexEntry[]
   query: string | undefined
   total: number
   searchResults: readonly SearchResult[] | undefined
@@ -75,10 +75,20 @@ export async function BlogIndex({
         </div>
       ) : null}
       <ol className="blog-journal-grid">
-        {lockedTitles.map((title) => (
-          <li className="blog-entry" data-locked-article="blog" key={title}>
+        {lockedEntries.map(({ title, canonicalTitle, date }) => (
+          <li
+            className="blog-entry"
+            data-locked-article="blog"
+            key={JSON.stringify([date, title, canonicalTitle])}
+          >
             <div className="blog-locked-entry">
-              <LockedArticleHeading title={title} hint={t('privateArticleLogin')} />
+              <div className="blog-entry-date">
+                {date ? <time dateTime={date}>{date}</time> : null}
+              </div>
+              <LockedArticleHeading
+                title={localizeContentText(title, context.locale)}
+                hint={t('privateArticleLogin')}
+              />
             </div>
           </li>
         ))}
@@ -119,7 +129,7 @@ export async function BlogIndex({
           )
         })}
       </ol>
-      {documents.length === 0 && lockedTitles.length === 0 ? (
+      {documents.length === 0 && lockedEntries.length === 0 ? (
         <div className="blog-journal-empty">
           <NotebookPen aria-hidden size={32} />
           <p>{query ? t('searchEmpty') : t('emptyContent')}</p>

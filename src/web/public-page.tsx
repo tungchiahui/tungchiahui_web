@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   ArrowRight,
   BookOpen,
@@ -23,7 +24,7 @@ import { BookmarkWorkspace } from '@/components/bookmark-workspace'
 import { CareerShell } from '@/components/career-shell'
 import { ContentLink } from '@/components/content-link'
 import { HomeLockedArticle } from '@/components/home-locked-article'
-import { LockedArticleHeading } from '@/components/locked-article-titles'
+import { LockedWikiDocument } from '@/components/locked-wiki-document'
 import { MoreDirectory } from '@/components/more-directory'
 import { MusicManagement } from '@/components/music-management'
 import { MusicPage } from '@/components/music-page'
@@ -427,15 +428,9 @@ async function ContentList({
   const allDocuments = privateDocuments
     ? [...publicDocuments, ...privateDocuments].sort(compareDocumentDates)
     : publicDocuments
-  const lockedTitles =
+  const lockedEntries =
     privateDocuments === undefined && !query
-      ? [
-          ...new Set(
-            (await getPublicContentRepository().listLockedTitles(contentType, context.locale)).map(
-              (title) => localizeContentText(title, context.locale),
-            ),
-          ),
-        ]
+      ? await getPublicContentRepository().listLockedIndex(contentType, context.locale)
       : []
   const searchResults = query
     ? await readCachedSearch({ contentType, limit: 50, locale: context.locale, query })
@@ -483,6 +478,17 @@ async function ContentList({
             ),
           )
         : wikiGroups
+    const lockedGroups = Map.groupBy(lockedEntries, (entry) => entry.wikiGroup)
+    const linkedPublicGroups = new Map(
+      groups.map((group) => [createHash('sha256').update(group.key).digest('hex'), group]),
+    )
+    const lockedLabels = {
+      hint: t('privateArticleLogin'),
+      expand: t('wikiExpand'),
+      collapse: t('wikiCollapse'),
+      overview: t('wikiOverview'),
+      chapterCount: (count: number) => t('chapterCount', { count }),
+    }
     return (
       <section className="content-index content-index-wiki">
         <header className="content-index-hero">
@@ -502,30 +508,34 @@ async function ContentList({
           submitLabel={t('searchSubmit')}
         />
         <div className="wiki-document-list">
-          {lockedTitles.map((lockedTitle) => (
-            <article className="wiki-document-card" data-locked-article="wiki" key={lockedTitle}>
-              <div className="wiki-locked-header">
-                <LockedArticleHeading title={lockedTitle} hint={t('privateArticleLogin')} />
-              </div>
-            </article>
-          ))}
-          {groups.map((group) => (
-            <WikiDocumentCard
+          {[...lockedGroups].map(([key, entries]) => (
+            <LockedWikiDocument
+              key={key}
               context={context}
-              defaultOpen={Boolean(query)}
-              group={group}
-              key={group.key}
-              labels={{
-                chapterCount: t('chapterCount', { count: group.chapters.length }),
-                collapse: t('wikiCollapse'),
-                expand: t('wikiExpand'),
-                overview: t('wikiOverview'),
-              }}
-              searchMatch={searchMatch}
-              trafficLabels={trafficLabels}
+              entries={entries}
+              publicGroup={key === null ? undefined : linkedPublicGroups.get(key)}
+              labels={lockedLabels}
             />
           ))}
-          {groups.length === 0 && lockedTitles.length === 0 ? (
+          {[...linkedPublicGroups]
+            .filter(([key]) => !lockedGroups.has(key))
+            .map(([, group]) => (
+              <WikiDocumentCard
+                context={context}
+                defaultOpen={Boolean(query)}
+                group={group}
+                key={group.key}
+                labels={{
+                  chapterCount: t('chapterCount', { count: group.chapters.length }),
+                  collapse: t('wikiCollapse'),
+                  expand: t('wikiExpand'),
+                  overview: t('wikiOverview'),
+                }}
+                searchMatch={searchMatch}
+                trafficLabels={trafficLabels}
+              />
+            ))}
+          {groups.length === 0 && lockedEntries.length === 0 ? (
             <p className="rounded-xl border p-5 text-muted-foreground">{t('searchEmpty')}</p>
           ) : null}
         </div>
@@ -537,7 +547,7 @@ async function ContentList({
     <BlogIndex
       context={context}
       documents={documents}
-      lockedTitles={lockedTitles}
+      lockedEntries={lockedEntries}
       query={query}
       total={allDocuments.length}
       searchResults={searchResults}

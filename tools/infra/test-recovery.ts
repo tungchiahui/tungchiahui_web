@@ -247,6 +247,19 @@ function verifySearchAndPrivacy() {
       .at(-1) === '2:0',
     'Restored private articles did not preserve title-only visibility',
   )
+  expect(
+    psql(
+      `SET ROLE site_app;
+       SELECT count(*) || ':' || count(DISTINCT wiki_group) ||
+         ':' || (SELECT count(*) FROM app.documents WHERE title LIKE 'Locked %')
+       FROM app.locked_article_index
+       WHERE title IN ('Locked Blog fixture', 'Locked Wiki fixture', 'Locked chapter overview', 'Locked nested checklist')
+         AND display_date BETWEEN '2000-01-01' AND '2000-01-03'`,
+    )
+      .split('\n')
+      .at(-1) === '4:1:0',
+    'Restored locked index did not preserve the dates, Wiki grouping, and content boundary',
+  )
 }
 
 function startPostgres(image: string) {

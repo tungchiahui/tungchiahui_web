@@ -45,7 +45,7 @@ describe('migration policy', () => {
         appliedMigrationCount: 16,
       },
     )
-    expect(policy.migrations).toHaveLength(19)
+    expect(policy.migrations).toHaveLength(20)
     expect(() =>
       validateMigrationPolicy('drizzle/migration-policy.json', 'drizzle/meta/_journal.json', {
         allowContract: false,
@@ -59,7 +59,7 @@ describe('migration policy', () => {
       validateMigrationPolicy('drizzle/migration-policy.json', 'drizzle/meta/_journal.json', {
         allowContract: false,
         hasFreshRecoverableBackup: false,
-        appliedMigrationCount: 20,
+        appliedMigrationCount: 21,
       }),
     ).toThrow()
   })
@@ -76,8 +76,8 @@ describe('migration policy', () => {
       },
     )
 
-    expect(policy.migrations).toHaveLength(19)
-    expect(policy.migrations.at(-1)?.tag).toBe('0018_locked_article_titles')
+    expect(policy.migrations).toHaveLength(20)
+    expect(policy.migrations.at(-1)?.tag).toBe('0019_locked_article_index')
     expect(policy.migrations.every((migration) => migration.changeKind === 'expand')).toBe(true)
   })
 
