@@ -154,6 +154,14 @@
       "requiresFreshRecoverableBackup": false,
       "reason": "Allow the public application role to read only the title projection of locked Blog and Wiki articles.",
       "recovery": "Retain the additive view during Web rollback. Existing visibility policies continue to protect article bodies and search rows."
+    },
+    {
+      "tag": "0019_locked_article_index",
+      "changeKind": "expand",
+      "risk": "low",
+      "requiresFreshRecoverableBackup": false,
+      "reason": "Provide locked-list dates and a Wiki outline through a bounded read-only projection.",
+      "recovery": "Retain the additive view and the original title projection on Web rollback. Validate both views and existing body and search isolation after restore."
     }
   ]
 }

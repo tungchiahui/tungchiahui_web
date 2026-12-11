@@ -367,14 +367,19 @@ async function assertArticleVisibility(connectionString: string) {
   try {
     const initial = await publicContent.findByRoute(path, 'zh-cn')
     if (!initial) throw new Error('Public article fixture is unavailable')
-    if ((await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title))
-      throw new Error('The locked-title view included a public article')
+    if (
+      (await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title) ||
+      (await publicContent.listLockedIndex('blog', 'zh-cn')).some(
+        (entry) => entry.title === initial.title,
+      )
+    )
+      throw new Error('A public article appeared in a locked projection')
     const revision = await publicContent.visibilityRevision()
     if ((await search.refreshDocuments([initial.id])) === 0)
       throw new Error('Public search fixture was not indexed')
     await client.query('SET ROLE site_content_worker')
     await client.query(
-      `UPDATE app.documents SET raw_frontmatter = raw_frontmatter || '{"visibility":"private"}'
+      `UPDATE app.documents SET raw_frontmatter = raw_frontmatter || '{"visibility":"private","date":"2026-10-05"}'
        WHERE id = $1`,
       [initial.id],
     )
@@ -388,12 +393,26 @@ async function assertArticleVisibility(connectionString: string) {
       (await publicContent.visibilityRevision()) === revision
     )
       throw new Error('Private article failed repository or revision isolation')
+    if (
+      !(await publicContent.listLockedIndex('blog', 'zh-cn')).some(
+        (entry) =>
+          entry.title === initial.title && entry.date === '2026-10-05' && entry.wikiGroup === null,
+      )
+    )
+      throw new Error('Private Blog index did not expose the approved date')
     await client.query('SET ROLE site_app')
     const projection = await client.query('SELECT * FROM app.locked_article_titles LIMIT 0')
     if (
       projection.fields.map((field) => field.name).join(',') !== 'content_type,title,english_title'
     )
       throw new Error('The public projection exposed more than article titles')
+    const outlineProjection = await client.query('SELECT * FROM app.locked_article_index LIMIT 0')
+    if (
+      outlineProjection.fields.map((field) => field.name).join(',') !==
+      'content_type,title,english_title,display_date,wiki_group,wiki_index,chapter_order'
+    )
+      throw new Error('The public locked index exceeded its approved projection')
+
     for (const table of ['document_translations', 'search_documents']) {
       const result = await client.query(`SELECT 1 FROM app.${table} WHERE document_id = $1`, [
         initial.id,
@@ -407,8 +426,13 @@ async function assertArticleVisibility(connectionString: string) {
       [initial.id],
     )
     await client.query('RESET ROLE')
-    if ((await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title))
-      throw new Error('A deleted private article remained in the title projection')
+    if (
+      (await publicContent.listLockedTitles('blog', 'zh-cn')).includes(initial.title) ||
+      (await publicContent.listLockedIndex('blog', 'zh-cn')).some(
+        (entry) => entry.title === initial.title,
+      )
+    )
+      throw new Error('A deleted private article remained in a public locked projection')
   } finally {
     await Promise.all([client.end(), publicContent.close(), privateContent.close(), search.close()])
   }

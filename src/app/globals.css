@@ -691,8 +691,7 @@
     @apply border-border bg-card bg-none shadow-none;
   }
 
-  .wiki-document-card > summary,
-  .wiki-document-card > .wiki-locked-header {
+  .wiki-document-card > summary {
     @apply flex min-h-[4.75rem] items-center justify-between gap-4 p-4 sm:min-h-[5.5rem] sm:p-5;
   }
 
@@ -753,6 +752,25 @@
   .wiki-document-chapters a > span:last-child {
     @apply min-w-0;
     overflow-wrap: anywhere;
+  }
+
+  .wiki-locked-chapter {
+    @apply grid min-h-9 min-w-0 items-baseline gap-x-3 px-2 py-1.5 text-sm;
+    grid-template-columns: minmax(2.75rem, max-content) minmax(0, 1fr);
+  }
+
+  .wiki-locked-chapter-title {
+    overflow-wrap: anywhere;
+  }
+
+  .wiki-locked-chapter time {
+    @apply col-start-2 mt-0.5 text-muted-foreground text-xs tabular-nums sm:col-start-auto sm:mt-0;
+  }
+
+  @media (width >= 40rem) {
+    .wiki-locked-chapter {
+      grid-template-columns: minmax(2.75rem, max-content) minmax(0, 1fr) auto;
+    }
   }
 
   .wiki-chapter-number {
@@ -883,7 +901,7 @@
   }
 
   .blog-locked-entry {
-    @apply flex min-h-[7.25rem] items-center py-4 sm:py-5 sm:pl-[7.5rem];
+    @apply grid min-h-[7.25rem] content-center gap-2 py-4 sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center sm:gap-6 sm:py-5;
   }
 
   .locked-article-heading {
@@ -891,7 +909,7 @@
     overflow-wrap: anywhere;
   }
 
-  .wiki-locked-header .locked-article-heading {
+  .wiki-document-card .locked-article-heading {
     @apply text-lg sm:text-xl;
   }
 
