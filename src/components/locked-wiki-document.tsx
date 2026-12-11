@@ -59,7 +59,6 @@ export function LockedWikiDocument({
         <span className="wiki-locked-chapter-title">
           <span>{name}</span> <LockedArticleMark hint={labels.hint} showLabel />
         </span>
-        {entry.date ? <time dateTime={entry.date}>{entry.date}</time> : null}
       </div>
     )
   }
