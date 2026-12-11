@@ -1,10 +1,24 @@
 import { Lock } from 'lucide-react'
 
-export function LockedArticleMark({ hint }: { hint: string }) {
+export function LockedArticleMark({
+  hint,
+  showLabel = false,
+}: {
+  hint: string
+  showLabel?: boolean
+}) {
   return (
-    <span title={hint}>
+    <span className={showLabel ? 'locked-article-badge' : undefined} title={hint}>
       <Lock aria-hidden size={14} strokeWidth={1.7} />
-      <span className="sr-only">{hint}</span>
+      <span className={showLabel ? undefined : 'sr-only'}>{hint}</span>
     </span>
+  )
+}
+
+export function LockedArticleHeading({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="locked-article-heading">
+      <h2>{title}</h2> <LockedArticleMark hint={hint} showLabel />
+    </div>
   )
 }

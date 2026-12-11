@@ -8,7 +8,7 @@ import type { PublicDocumentSummary } from '@/server/public-content'
 import { documentDate, documentSummary, trafficPaths } from '@/web/content-compatibility'
 import { type PublicRouteContext, withLocalePrefix } from '@/web/routes'
 import { ContentLink as Link } from './content-link'
-import { LockedArticleMark } from './locked-article-titles'
+import { LockedArticleHeading } from './locked-article-titles'
 import { TrafficMetrics } from './traffic-metrics'
 
 export async function BlogIndex({
@@ -77,14 +77,8 @@ export async function BlogIndex({
       <ol className="blog-journal-grid">
         {lockedTitles.map((title) => (
           <li className="blog-entry" data-locked-article="blog" key={title}>
-            <div className="blog-entry-link content-center">
-              <div aria-hidden className="hidden sm:block" />
-              <div className="blog-entry-body">
-                <h2>
-                  {title}
-                  <LockedArticleMark hint={t('privateArticleLogin')} />
-                </h2>
-              </div>
+            <div className="blog-locked-entry">
+              <LockedArticleHeading title={title} hint={t('privateArticleLogin')} />
             </div>
           </li>
         ))}

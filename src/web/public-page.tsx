@@ -23,7 +23,7 @@ import { BookmarkWorkspace } from '@/components/bookmark-workspace'
 import { CareerShell } from '@/components/career-shell'
 import { ContentLink } from '@/components/content-link'
 import { HomeLockedArticle } from '@/components/home-locked-article'
-import { LockedArticleMark } from '@/components/locked-article-titles'
+import { LockedArticleHeading } from '@/components/locked-article-titles'
 import { MoreDirectory } from '@/components/more-directory'
 import { MusicManagement } from '@/components/music-management'
 import { MusicPage } from '@/components/music-page'
@@ -505,14 +505,7 @@ async function ContentList({
           {lockedTitles.map((lockedTitle) => (
             <article className="wiki-document-card" data-locked-article="wiki" key={lockedTitle}>
               <div className="wiki-locked-header">
-                <h2 className="wiki-document-summary">
-                  <strong>
-                    {lockedTitle}{' '}
-                    <span className="inline-flex align-middle text-muted-foreground">
-                      <LockedArticleMark hint={t('privateArticleLogin')} />
-                    </span>
-                  </strong>
-                </h2>
+                <LockedArticleHeading title={lockedTitle} hint={t('privateArticleLogin')} />
               </div>
             </article>
           ))}
