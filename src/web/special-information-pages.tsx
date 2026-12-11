@@ -5,7 +5,7 @@ import { PrintResume } from '@/components/print-resume'
 import type { AppLocale } from '@/i18n/locales'
 import type { messagesForLocale } from '@/i18n/messages'
 import { awards, cvProfile, education, experiences } from '@/personal/cv-profile'
-import { featuredProjects } from '@/projects/catalog'
+import { resumeProjects } from '@/projects/catalog'
 import type { PublicDocumentSummary } from '@/server/public-content'
 import { ProjectEntries } from './project-pages'
 import type { PublicRouteContext } from './routes'
@@ -199,7 +199,7 @@ export async function CvInformationPage({
 }: Readonly<{ context: PublicRouteContext; projects?: readonly PublicDocumentSummary[] }>) {
   const l = await getTranslations({ locale: context.locale, namespace: 'Web.information' })
   const t = await getTranslations({ locale: context.locale, namespace: 'Web.portfolio' })
-  const selected = featuredProjects(projects)
+  const entries = resumeProjects(projects)
   return (
     <div className="legacy-info-page cv-page">
       <header className="cv-header">
@@ -230,13 +230,13 @@ export async function CvInformationPage({
       </header>
       <section className="cv-section" aria-labelledby="cv-project-heading">
         <div className="cv-section-heading">
-          <h2 id="cv-project-heading">{t('selectedProjects')}</h2>
+          <h2 id="cv-project-heading">{t('resumeProjects')}</h2>
           <Link href={withLocalePrefix('/projects', context)}>{t('allProjects')} →</Link>
         </div>
-        {selected.length ? (
-          await ProjectEntries({ context, documents: selected, compact: true })
+        {entries.length ? (
+          await ProjectEntries({ context, documents: entries, compact: true })
         ) : (
-          <p className="cv-empty">{t('selectedEmpty')}</p>
+          <p className="cv-empty">{t('resumeProjectsEmpty')}</p>
         )}
       </section>
       <TimelineSection items={experiences} l={l} title={l('experienceTitle')} />

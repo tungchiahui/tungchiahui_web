@@ -19,8 +19,8 @@ OpenCC。没有付费 Provider、新 CMS、平行翻译或 Production-to-GitHub 
 
 PostgreSQL 继续是生产 Materialized Store，添加 Enum 的 Expand Migration 0012 不替换表。
 原事务、幂等、删除/移动、Git Blob Cache、Search Projection 和 Content Sync 一并复用。
-`/cv`、`/projects`、详情页读取同一集合，CV 只选 `featured` 的前四项。排序使用精选、
-显式顺序、已有 authored date、Route 的稳定次序。项目正文不加入应用源码或 Client Index。
+`/cv`、`/projects` 和详情页读取同一集合。CV 展示全部项目，优先排 `featured` 的条目，
+再按显式顺序、已有 authored date 和 Route 稳定排列。项目正文不加入应用源码或 Client Index。
 
 CV 固定履历文案保留既有 `Web.information` 四 Locale Catalog；结构和联系身份集中到
 `src/personal/cv-profile.ts`。布局、标签、空状态使用 next-intl。简历提供浏览器按当前语言

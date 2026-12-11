@@ -530,7 +530,7 @@
     "portfolio": {
       "title": "項目與成果",
       "intro": "從機械人控制到自主導航，記錄我參與設計、實現和調試的工程項目。",
-      "selectedProjects": "代表項目",
+      "resumeProjects": "項目經歷",
       "allProjects": "全部項目",
       "period": "{start}至{end}",
       "present": "今",
@@ -543,7 +543,7 @@
       "contactIntro": "歡迎就工作機會、機械人項目或技術交流與我聯絡。",
       "emptyTitle": "項目案例整理中",
       "emptyBody": "正在整理項目的實現過程與示範。你可以先查看履歷，了解我的相關經歷。",
-      "selectedEmpty": "項目案例正在整理，可先在下方了解相關項目經歷。",
+      "resumeProjectsEmpty": "項目案例正在整理，可先在下方了解相關項目經歷。",
       "code": "原始碼",
       "demo": "線上示範",
       "video": "示範影片",

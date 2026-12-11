@@ -2,7 +2,7 @@
 
 ## 页面
 
-- `/cv`：简洁求职入口；代表项目可直接进入详情。
+- `/cv`：简洁求职入口，展示所有项目的精简信息。公开项目可直接进入详情。
 - `/projects`：完整成果列表；白底、深灰正文、蓝色文字链接，按单列图文条目展示。
 - `/projects/<slug>`：项目案例、个人贡献、结果与代码/演示入口。
 - `/contact`：独立的白底联系页面，集中展示邮箱、GitHub、WeChat 和 QQ。
@@ -73,7 +73,7 @@ project:
 
 | 字段 | 作用 |
 | --- | --- |
-| `featured` | 默认 false；true 的项目可以进入 CV，最多四项 |
+| `featured` | 默认 false；true 的项目在 CV 里优先展示 |
 | `order` | 默认 100，非负整数；精选项目优先，同组数字小的靠前 |
 | `status` | completed / ongoing / archived，页面自动本地化标签 |
 | `tags` | 技术标识，最多 12 个；各语言保持同一标识 |
@@ -84,8 +84,8 @@ project:
 
 正文推荐从简介开始，用二级标题展开；页面已经提供项目主标题。
 项目不接受 `path`；既有 Blog/Wiki 的 Frontmatter 约定不变。
-移除 `featured` 只从 CV 撤下，不影响完整列表。`archived` 描述项目进度。
-Projects 优先按项目开始月份倒序显示，简历精选依旧按手工顺序排列。
+`archived` 描述项目进度。
+Projects 优先按项目开始月份倒序显示，简历展示全部项目，并将精选项目排在前面。
 在顶层填 `visibility: private` 可将项目在网站上展示为公开预览。标题、周期、状态、封面和
 Markdown 正文开头的首段组成预览。正文应直接从简介开始，GitHub 保留完整内容。
 预览项目也会展示明确填写的 `project.code` 链接。

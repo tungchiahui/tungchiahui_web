@@ -530,7 +530,7 @@
     "portfolio": {
       "title": "Projects & Work",
       "intro": "Engineering work in robot control and autonomous navigation, with a closer look at my contribution and implementation.",
-      "selectedProjects": "Selected projects",
+      "resumeProjects": "Projects",
       "allProjects": "All projects",
       "period": "{start} – {end}",
       "present": "Present",
@@ -543,7 +543,7 @@
       "contactIntro": "Get in touch about job opportunities, robotics projects, or technical discussions.",
       "emptyTitle": "Project case studies coming soon",
       "emptyBody": "I am documenting project implementations and demonstrations. My resume covers the relevant experience in the meantime.",
-      "selectedEmpty": "Project case studies are being prepared. Related project experience is listed below.",
+      "resumeProjectsEmpty": "Project case studies are being prepared. Related project experience is listed below.",
       "code": "Code",
       "demo": "Live demo",
       "video": "Watch demo",

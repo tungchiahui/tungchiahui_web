@@ -33,11 +33,10 @@ export function orderedProjects<Document extends PublicDocumentSummary>(
     )
 }
 
-export function featuredProjects<Document extends PublicDocumentSummary>(
+export function resumeProjects<Document extends PublicDocumentSummary>(
   documents: readonly Document[],
 ) {
   return documents
-    .filter((document) => document.contentType === 'project' && projectMetadata(document).featured)
+    .filter((document) => document.contentType === 'project')
     .toSorted(compareProjectOrder)
-    .slice(0, 4)
 }

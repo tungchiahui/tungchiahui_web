@@ -189,6 +189,6 @@ ADR 0028 替代。Cache Table 保存已验证 Blob 与 Parser Version；JSON-onl
 
 `content/projects/<stable-ascii-slug>.md` 是新增的 Canonical 项目来源，复用现有事务、删除/移动、
 幂等同步、翻译、搜索与缓存流程。`project` Frontmatter 只保存少量展示控制与 HTTPS 资源；
-简介来自第一个正文段落。`/cv` 精选、`/projects` 列表和详情共用一份数据。
+简介来自第一个正文段落。`/cv`、`/projects` 列表和详情共用一份数据，简历将精选项目排在前面。
 项目变更还会刷新四语言 CV，英文记忆单独更新仍只刷新英文。
 维护与上线顺序见 `../development/project-portfolio.md`。

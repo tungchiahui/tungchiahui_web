@@ -5,12 +5,7 @@ import { contentSourcePathSchema } from '@/content/contracts'
 import { prepareContentSnapshot } from '@/content/markdown'
 import { developmentProjectFiles } from '@/database/project-seed'
 import { messagesForLocale } from '@/i18n/messages'
-import {
-  featuredProjects,
-  orderedProjects,
-  projectMetadata,
-  projectPeriod,
-} from '@/projects/catalog'
+import { orderedProjects, projectMetadata, projectPeriod, resumeProjects } from '@/projects/catalog'
 import { projectMetadataSchema } from '@/projects/contracts'
 import { materializeSearchProjection } from '@/search/materialization'
 import type { PublicDocument } from '@/server/public-content'
@@ -194,6 +189,10 @@ describe('Maintainable multilingual project portfolio', () => {
     ).toBe('/projects#project-robot-navigation-fixture')
     const sitemap = publicSitemap(new URL('https://www.tungchiahui.cn'), [preview])
     expect(sitemap.some(({ url }) => url.endsWith(preview.routePath))).toBe(false)
+    cleanup()
+    render(await CvInformationPage({ context, projects: [preview] }))
+    expect(screen.getByRole('heading', { name: preview.title }).closest('a')).toBeNull()
+    expect(screen.getByText('2023年12月至今')).toBeVisible()
   })
 
   it('uses stable filenames and validates optional metadata without changing legacy routes', () => {
@@ -245,15 +244,16 @@ describe('Maintainable multilingual project portfolio', () => {
       '/projects/robot-navigation-fixture',
       '/projects/control-system-fixture',
     ])
-    expect(featuredProjects(projects).map((project) => project.routePath)).toEqual([
+    expect(resumeProjects([...projects].reverse()).map((project) => project.routePath)).toEqual([
       first.routePath,
+      '/projects/control-system-fixture',
     ])
     const records = Array.from({ length: 6 }, (_, index) => ({
       ...first,
       routePath: `/projects/project-${index}`,
     }))
-    expect(featuredProjects(records)).toHaveLength(4)
-    expect(featuredProjects([])).toEqual([])
+    expect(resumeProjects(records)).toHaveLength(6)
+    expect(resumeProjects([])).toEqual([])
   })
 
   it('derives the shared summary from localized body prose and reuses unchanged translation blocks', () => {
@@ -332,7 +332,7 @@ describe('Maintainable multilingual project portfolio', () => {
       expect(cv.container.querySelector('.cv-project')?.getAttribute('href')).toBe(
         `/${locale}${first.routePath}`,
       )
-      expect(cv.container.querySelectorAll('.cv-project')).toHaveLength(1)
+      expect(cv.container.querySelectorAll('.cv-project')).toHaveLength(2)
       if (locale === 'en-us') expect(cv.container.textContent).not.toMatch(/[\p{Script=Han}]/u)
       cv.unmount()
       const index = render(await ProjectsPage({ context, documents: projects }))

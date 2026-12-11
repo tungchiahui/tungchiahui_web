@@ -530,7 +530,7 @@
     "portfolio": {
       "title": "项目与成果",
       "intro": "从机器人控制到自主导航，记录我参与设计、实现和调试的工程项目。",
-      "selectedProjects": "代表项目",
+      "resumeProjects": "项目经历",
       "allProjects": "全部项目",
       "period": "{start}至{end}",
       "present": "今",
@@ -543,7 +543,7 @@
       "printResume": "打印 / 保存 PDF",
       "emptyTitle": "项目案例整理中",
       "emptyBody": "正在整理项目的实现过程与演示。你可以先查看简历，了解我的相关经历。",
-      "selectedEmpty": "项目案例正在整理，可先在下方了解相关项目经历。",
+      "resumeProjectsEmpty": "项目案例正在整理，可先在下方了解相关项目经历。",
       "code": "源代码",
       "demo": "在线演示",
       "video": "演示视频",

@@ -76,8 +76,9 @@ for (const locale of ['zh-cn', 'zh-hk', 'zh-tw', 'en-us'] as const) {
     await expect(page.getByRole('heading', { name: copy.information.name })).toBeVisible()
     await expect(page.getByRole('button', { name: copy.portfolio.printResume })).toBeVisible()
     await expect(page.locator('.music-floating')).toHaveCount(0)
-    await expect(page.locator('.cv-project')).toHaveCount(1)
-    await page.locator('.cv-project').click()
+    await expect(page.getByRole('heading', { name: copy.portfolio.resumeProjects })).toBeVisible()
+    await expect(page.locator('.cv-project')).toHaveCount(2)
+    await page.locator('.cv-project').first().click()
     await expect(page).toHaveURL(new RegExp(`/${locale}/projects/robot-navigation-fixture$`))
     await expect(page.locator('h1')).toHaveText('Robot navigation fixture')
     await expect(page.locator('.prose-site')).toContainText('ROS2_Control')
@@ -122,7 +123,8 @@ test('Portfolio and resume stay plain white despite dark theme and remain readab
   await expect(page.locator('[data-site-header]')).toBeHidden()
   await expect(page.locator('.site-footer')).toBeHidden()
   await expect(page.locator('.cv-print')).toBeHidden()
-  await expect(page.locator('.cv-project')).toBeVisible()
+  await expect(page.locator('.cv-project')).toHaveCount(2)
+  await expect(page.locator('.cv-project').first()).toBeVisible()
   await expect(
     page.getByRole('heading', { name: messagesForLocale('en-us').Web.information.educationTitle }),
   ).toBeVisible()
