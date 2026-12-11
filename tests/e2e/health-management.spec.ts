@@ -41,6 +41,13 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
   expect(snapshot.plan.bodyTargets?.versionDate).toBe('2026-12-16')
   expect(snapshot.plan.goalBodyTarget).toMatchObject({ date: '2027-03-20', weight: 70 })
   const chart = page.locator('#health-trend')
+  await expect(
+    page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: '身体成分目标' }) })
+      .locator('xpath=following-sibling::*[1]')
+      .getByRole('heading', { name: '每公斤用时' }),
+  ).toBeVisible()
   await expect(page.getByRole('row', { name: /2027-01-14.*预计体脂率低于 20%/ })).toBeVisible()
   await expect(page.getByRole('row', { name: /2027-01-23.*预计 BMI 低于 24/ })).toBeVisible()
   const trendMetric = chart.getByRole('combobox', { name: '指标' })
@@ -158,6 +165,7 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
     expect(html).not.toContain('2027-03-20')
     expect(html).not.toContain('2000-02-04')
     await expect(anonymous.getByRole('heading', { name: '阶段计划' })).toHaveCount(0)
+    await expect(anonymous.getByRole('heading', { name: '每公斤用时' })).toHaveCount(0)
     expect((await anonymous.request.get('/api/ops/health/snapshot')).status()).toBe(401)
     expect((await anonymous.request.get('/api/personal-data/weight_loss')).status()).toBe(403)
   } finally {
@@ -254,6 +262,25 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   await login.getByLabel('密码').fill('local-only-owner-password')
   await login.getByRole('button', { name: '登录', exact: true }).click()
   const chart = page.locator('#health-trend')
+  const milestones = page.getByRole('region', { name: '每公斤用时' })
+  await expect(milestones.getByText('平均 5.0 天 / kg')).toBeVisible()
+  await expect(milestones.getByRole('row', { name: /90 → 89.*5 天/ })).toBeVisible()
+  await expect(milestones.getByRole('row', { name: /89 → 88.*进行中/ })).toBeVisible()
+  await milestones.screenshot({
+    path: test.info().outputPath('health-weight-milestones-desktop.png'),
+  })
+  const originalViewport = page.viewportSize()
+  if (originalViewport) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await milestones.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    )
+    await milestones.screenshot({
+      path: test.info().outputPath('health-weight-milestones-mobile.png'),
+    })
+    await page.setViewportSize(originalViewport)
+  }
+
   const captureChart = async (name: string) => {
     const viewport = page.viewportSize()
     const bounds = await chart.boundingBox()
@@ -363,6 +390,7 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   for (const locale of ['zh-cn', 'zh-hk', 'zh-tw', 'en-us'] as const) {
     await page.goto(locale === 'zh-cn' ? '/weight-loss' : `/${locale}/weight-loss`)
     const { Health: copy, HealthPlan: planCopy } = messagesForLocale(locale)
+    await expect(page.getByRole('region', { name: copy.weightMilestones.title })).toBeVisible()
     const nutrition = page.getByRole('region', { name: planCopy.nutrition_title, exact: true })
     await expect(nutrition.locator('details')).toHaveJSProperty('open', true)
     await expect(nutrition.getByRole('heading', { name: planCopy.nutrition_budget })).toBeVisible()
