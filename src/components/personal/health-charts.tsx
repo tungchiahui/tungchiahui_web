@@ -6,7 +6,12 @@ import { healthTimeZone } from '@/health/contracts'
 import { cn } from '@/lib/utils'
 import { fieldClass } from './tracker-toolbar'
 
-export type ChartDay = { date: string; values: readonly (number | null)[]; note?: string }
+export type ChartDay = {
+  date: string
+  values: readonly (number | null)[]
+  note?: string
+  partial?: boolean
+}
 type ChartSeries = { label: string; color: string; dashed?: boolean; width?: number }
 const minY = 18
 const startX = 50
@@ -107,6 +112,7 @@ export function HealthChart({
   unit,
   axis,
   formatValue,
+  bars = false,
   hideReading = false,
   selection,
 }: {
@@ -116,6 +122,7 @@ export function HealthChart({
   unit: string
   axis?: 'zero' | 'hours'
   formatValue?: (value: number) => string
+  bars?: boolean
   hideReading?: boolean
   selection?: { date: string; onChange: (date: string) => void; dates?: string[] }
 }) {
@@ -267,23 +274,48 @@ export function HealthChart({
               strokeDasharray="4 4"
             />
           )}
-          {series.map((item, index) => (
-            <path
-              key={item.label}
-              d={line(index)}
-              fill="none"
-              stroke={item.color}
-              strokeWidth={item.width ?? 2.5}
-              strokeDasharray={item.dashed ? '7 5' : undefined}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          ))}
+          {!bars &&
+            series.map((item, index) => (
+              <path
+                key={item.label}
+                d={line(index)}
+                fill="none"
+                stroke={item.color}
+                strokeWidth={item.width ?? 2.5}
+                strokeDasharray={item.dashed ? '7 5' : undefined}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ))}
           {days.map((day, index) => (
             <g key={day.date}>
+              {day.partial && (
+                <rect
+                  x={x(index) - width / 2}
+                  y={minY}
+                  width={width}
+                  height={maxY - minY}
+                  fill="currentColor"
+                  opacity={0.05}
+                />
+              )}
               {day.values.map((value, j) => {
                 const item = series[j]
                 if (value === null || !item) return null
+                if (bars) {
+                  const step = Math.min(26, (width * 0.8) / series.length)
+                  return (
+                    <rect
+                      key={item.label}
+                      x={x(index) + (j - series.length / 2 + 0.05) * step}
+                      y={Math.min(y(value), y(0))}
+                      height={Math.abs(y(value) - y(0))}
+                      width={step * 0.9}
+                      rx={2}
+                      fill={item.color}
+                    />
+                  )
+                }
                 return (
                   <circle
                     key={item.label}

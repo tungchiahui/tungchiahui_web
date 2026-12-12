@@ -41,13 +41,12 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
   expect(snapshot.plan.bodyTargets?.versionDate).toBe('2026-12-16')
   expect(snapshot.plan.goalBodyTarget).toMatchObject({ date: '2027-03-20', weight: 70 })
   const chart = page.locator('#health-trend')
-  await expect(
-    page
-      .locator('section')
-      .filter({ has: page.getByRole('heading', { name: '身体成分目标' }) })
-      .locator('xpath=following-sibling::*[1]')
-      .getByRole('heading', { name: '每公斤用时' }),
-  ).toBeVisible()
+  const efficiency = page.getByRole('region', { name: '减重效率分析' })
+  await expect(efficiency).toBeVisible()
+  await expect(efficiency.locator('xpath=preceding-sibling::*[1]')).toHaveAccessibleName('热量收支')
+  await expect(efficiency.locator('xpath=following-sibling::*[1]')).toHaveAccessibleName(
+    '每公斤用时',
+  )
   await expect(page.getByRole('row', { name: /2027-01-14.*预计体脂率低于 20%/ })).toBeVisible()
   await expect(page.getByRole('row', { name: /2027-01-23.*预计 BMI 低于 24/ })).toBeVisible()
   const trendMetric = chart.getByRole('combobox', { name: '指标' })
@@ -165,6 +164,7 @@ test('Owner manages partial measurements and versioned JSON with private anonymo
     expect(html).not.toContain('2027-03-20')
     expect(html).not.toContain('2000-02-04')
     await expect(anonymous.getByRole('heading', { name: '阶段计划' })).toHaveCount(0)
+    await expect(anonymous.getByRole('heading', { name: '减重效率分析' })).toHaveCount(0)
     await expect(anonymous.getByRole('heading', { name: '每公斤用时' })).toHaveCount(0)
     expect((await anonymous.request.get('/api/ops/health/snapshot')).status()).toBe(401)
     expect((await anonymous.request.get('/api/personal-data/weight_loss')).status()).toBe(403)
@@ -301,6 +301,11 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
   if (originalViewport) {
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 })
+      const analysis = page.getByRole('region', { name: '减重效率分析' })
+      await expect(analysis.getByText('本周进行中', { exact: true })).toBeVisible()
+      expect(await analysis.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+        true,
+      )
       expect(
         await milestones.evaluate((element) => element.scrollWidth <= element.clientWidth),
       ).toBe(true)

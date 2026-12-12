@@ -6,6 +6,11 @@ export const healthDay = (date: Date) => dayFormatter.format(date)
 export const shiftDay = (day: string, days: number) =>
   new Date(Date.parse(day) + days * 86_400_000).toISOString().slice(0, 10)
 
+export function weekStart(day: string) {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
+  return shiftDay(day, -((weekday + 6) % 7))
+}
+
 export const healthKinds = ['energy', 'steps', 'workouts', 'heartRate', 'sleep'] as const
 export const healthKind = z.enum(healthKinds)
 export type HealthKind = z.infer<typeof healthKind>
@@ -118,6 +123,7 @@ export const mealUpdate = z.discriminatedUnion('action', [
 export type MealUpdate = z.infer<typeof mealUpdate>
 
 export const healthSummarySchema = z.object({
+  earlier: z.object({ energy: z.array(energySchema), meals: z.array(mealDay) }).optional(),
   today: z.iso.date(),
   energy: z.array(energySchema),
   steps: z.array(stepsSchema),

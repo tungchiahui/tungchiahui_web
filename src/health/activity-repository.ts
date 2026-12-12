@@ -7,6 +7,7 @@ import {
   nutritionPresets,
 } from '../database/health-activity-schema'
 import {
+  energySchema,
   type HealthBatch,
   healthDay,
   healthSummarySchema,
@@ -83,7 +84,9 @@ export class HealthActivityRepository {
         const records = await tx
           .select({ kind: healthRecords.kind, payload: healthRecords.payload })
           .from(healthRecords)
-          .where(sql`${healthRecords.kind} <> 'heartRate' AND ${healthRecords.date} >= ${start}`)
+          .where(
+            sql`${healthRecords.kind} = 'energy' OR (${healthRecords.kind} <> 'heartRate' AND ${healthRecords.date} >= ${start})`,
+          )
           .orderBy(asc(healthRecords.date), asc(healthRecords.sourceKey))
         const heartRate = await tx
           .select({
@@ -100,21 +103,34 @@ export class HealthActivityRepository {
         const entries = await tx
           .select()
           .from(nutritionEntries)
-          .where(gte(nutritionEntries.date, start))
+          .where(sql`${nutritionEntries.date} <= ${today}`)
         const presets = await tx
           .select()
           .from(nutritionPresets)
           .where(sql`${nutritionPresets.date} <= ${today}`)
         const byKind = (kind: HealthBatch['kind']) =>
           records.filter((row) => row.kind === kind).map((row) => row.payload)
-        return healthSummarySchema.parse({
+        // Keep the existing 90-day dashboard window separate from historical analysis.
+        const energy = energySchema.array().parse(byKind('energy'))
+        const nutrition = resolveNutrition(
+          energy[0] && energy[0].date < start ? energy[0].date : start,
           today,
-          energy: byKind('energy'),
+          entries,
+          presets,
+        )
+        return healthSummarySchema.parse({
+          earlier: {
+            energy: energy.filter((day) => day.date < start),
+            meals: nutrition.meals.filter((day) => day.date < start),
+          },
+          today,
+          energy: energy.filter((day) => day.date >= start),
           steps: byKind('steps'),
           workouts: byKind('workouts'),
           sleep: byKind('sleep'),
           heartRate,
-          ...resolveNutrition(start, today, entries, presets),
+          presets: nutrition.presets,
+          meals: nutrition.meals.filter((day) => day.date >= start),
           sync: sync.map((row) => ({ ...row, at: row.at.toISOString() })),
         })
       },

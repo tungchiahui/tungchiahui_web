@@ -22,6 +22,7 @@ import {
   Workouts,
 } from './health-activity'
 import { HealthMetricAssessment } from './health-assessment'
+import { HealthEfficiency } from './health-efficiency'
 import { HealthExchangePanel } from './health-exchange'
 import { HealthNutritionPlan } from './health-nutrition-plan'
 import { HealthOverview } from './health-overview'
@@ -191,13 +192,7 @@ function HealthDashboard({
         <>
           <TodayHealth summary={activity} energy={energy} onRecord={recordMeal} />
           <HealthActivity summary={activity} energy={energy} onRecord={recordMeal} />
-          <NutritionLog
-            summary={activity}
-            editor={mealEditor}
-            onEdit={setMealEditor}
-            onRecord={recordMeal}
-            onSaved={onMealsSaved}
-          />
+          <HealthEfficiency summary={activity} records={records} />
         </>
       ) : (
         <section className={panelClass} aria-label={activityText('todayTitle')}>
@@ -212,6 +207,16 @@ function HealthDashboard({
           )}
         </section>
       )}
+      <HealthWeightMilestones records={records} />
+      {activity && (
+        <NutritionLog
+          summary={activity}
+          editor={mealEditor}
+          onEdit={setMealEditor}
+          onRecord={recordMeal}
+          onSaved={onMealsSaved}
+        />
+      )}
       {snapshot.nutritionPlan && <HealthNutritionPlan plan={snapshot.nutritionPlan} />}
       {activity && (
         <>
@@ -220,7 +225,6 @@ function HealthDashboard({
         </>
       )}
       {bodyTargets && <HealthTargetTable targets={bodyTargets} records={records} />}
-      <HealthWeightMilestones records={records} />
       <HealthReview records={records} inspect={inspect} />
       <HealthStagePlan plan={snapshot.plan} records={records} />
       <section id="health-history" className={`${panelClass} min-w-0 space-y-4`}>
