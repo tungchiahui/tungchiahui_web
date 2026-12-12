@@ -1,4 +1,4 @@
-import { healthDay, shiftDay, type Workout } from './activity-contracts'
+import { healthDay, shiftDay, type Workout, weekStart } from './activity-contracts'
 
 export function isRunningWorkout(type: string) {
   return type === 'running' || type === 'treadmill'
@@ -24,11 +24,6 @@ export function workoutMetrics(workout: Workout) {
 export function workoutPaceLabel(seconds: number) {
   const rounded = Math.round(seconds)
   return `${Math.floor(rounded / 60)}′${String(rounded % 60).padStart(2, '0')}″`
-}
-
-function weekStart(day: string) {
-  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay()
-  return shiftDay(day, -((weekday + 6) % 7))
 }
 
 export function workoutVolume(

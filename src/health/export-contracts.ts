@@ -11,7 +11,7 @@ export const healthExportSchema = ownerHealthSnapshotSchema
     schemaVersion: z.literal(2),
     exportedAt: z.iso.datetime(),
     timeZone: z.literal(healthTimeZone),
-    activity: healthSummarySchema.omit({ heartRate: true }).extend({
+    activity: healthSummarySchema.omit({ heartRate: true, earlier: true }).extend({
       heartRate: z.array(heartPointSchema),
       mealEntries: z.array(mealSetting),
       mealPresetHistory: z.array(mealSetting),
