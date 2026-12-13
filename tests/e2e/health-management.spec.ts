@@ -302,7 +302,8 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 })
       const analysis = page.getByRole('region', { name: '减重效率分析' })
-      await expect(analysis.getByText('本周进行中', { exact: true })).toBeVisible()
+      await expect(analysis.getByLabel('起始日期')).toHaveValue('2026-11-30')
+      await expect(analysis.getByText(/暂无可配对/)).toBeVisible()
       expect(await analysis.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       )
@@ -849,4 +850,100 @@ test('nutrition and body targets only display to the Owner', async ({ page }) =>
   const recentTrend = page.getByRole('dialog').getByTestId('metric-detail-trend')
   await expect(recentTrend).toHaveJSProperty('open', true)
   await expect(recentTrend.getByRole('img')).toBeVisible()
+})
+
+test('Owner compares daily, cumulative and weekly fat energy ratios on desktop and mobile', async ({
+  page,
+}) => {
+  const { emptyMetrics, measurementSchema } = await import('../../src/health/contracts')
+  const { shiftDay, healthSummarySchema } = await import('../../src/health/activity-contracts')
+  const dates = Array.from({ length: 10 }, (_, i) => shiftDay('2026-11-30', i))
+  const measurements = dates
+    .map((date, i) => {
+      const measuredAt = `${date}T00:00:00.000Z`
+      return measurementSchema.parse({
+        ...emptyMetrics,
+        id: randomUUID(),
+        source: 'smartscale',
+        sourceRecordKey: date,
+        rawPayload: null,
+        revision: 0,
+        measuredAt,
+        createdAt: measuredAt,
+        updatedAt: measuredAt,
+        timePrecision: 'datetime',
+        note: null,
+        excluded: false,
+        weight: 90 - i,
+        bodyFat: 20,
+      })
+    })
+    .reverse()
+  await page.route('**/api/ops/health/snapshot?*', async (route) => {
+    const response = await route.fetch()
+    const snapshot = ownerHealthSnapshotSchema.parse(await response.json())
+    await route.fulfill({ response, json: { ...snapshot, measurements } })
+  })
+  await page.route('**/api/ops/health/activity', async (route) => {
+    const response = await route.fetch()
+    const summary = healthSummarySchema.parse(await response.json())
+    await route.fulfill({
+      response,
+      json: {
+        ...summary,
+        today: dates.at(-1),
+        earlier: undefined,
+        energy: dates.map((date) => ({ date, restingKcal: 1700, activeKcal: 300 })),
+        meals: dates.map((date) => ({
+          date,
+          entries: ['breakfast', 'lunch', 'dinner'].map((meal) => ({
+            meal,
+            kcal: 500,
+            source: 'automatic',
+          })),
+        })),
+      },
+    })
+  })
+  await page.goto('/health')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  const login = page.getByRole('dialog')
+  await login.getByLabel('用户名').fill('owner')
+  await login.getByLabel('密码', { exact: true }).fill('local-only-owner-password')
+  await login.getByRole('button', { name: '登录', exact: true }).click()
+  const panel = page.getByRole('region', { name: '减重效率分析' })
+  await expect(panel.getByLabel('起始日期')).toHaveValue('2026-11-30')
+  await expect(panel.getByText(/自动餐/)).toHaveCount(0)
+  const plot = panel.getByRole('img', { name: '能量对应率 %' })
+  await expect(plot.locator('rect')).toHaveCount(9)
+  await plot.hover({ position: { x: 300, y: 90 } })
+  const tip = panel.getByTestId('health-chart-tooltip')
+  await expect(tip).toContainText('累计对应率')
+  await expect(tip).toContainText('单日')
+  await expect(tip.getByText('308%')).toHaveCount(2)
+  await plot.click({ position: { x: 300, y: 90 } })
+  await panel.getByRole('heading').first().hover()
+  await expect(tip).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+  await panel.getByRole('button', { name: '累计减脂 kg' }).click()
+  const mass = panel.getByRole('img', { name: '累计减脂 kg' })
+  await mass.hover({ position: { x: 300, y: 90 } })
+  await expect(tip).toContainText('累计对应率')
+  await panel.getByRole('slider').press('End')
+  await panel.getByRole('slider').press('ArrowLeft')
+  await expect(panel.getByRole('slider')).toHaveAttribute('aria-valuetext', /2026-12-08/)
+  await panel.getByRole('button', { name: '能量对应率 %' }).click()
+  await panel.locator('summary').filter({ hasText: '本周进行中' }).click()
+  await expect(panel.getByRole('table').getByText('308%')).toHaveCount(2)
+  await panel.getByRole('button', { name: '在图中查看该周' }).click()
+  await expect(panel.getByText(/已标出/)).toBeVisible()
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await plot.tap({ position: { x: 120, y: 90 } })
+    await expect(panel.getByText(/已固定/)).toBeVisible()
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+  }
+  await panel.screenshot({ path: test.info().outputPath('efficiency-mobile.png') })
 })

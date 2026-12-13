@@ -52,48 +52,47 @@ function morningReadings(records: readonly Measurement[]) {
   return readings
 }
 
-type Match = {
-  date: string
-  intake: number
-  total: number
-  deficit: number
-  weight: number
-  fat: number
-  automatic: boolean
+// Older control-api versions have no owner-specific start date.
+export function defaultEfficiencyStart(summary: Pick<HealthSummary, 'today' | 'efficiencyStart'>) {
+  return summary.efficiencyStart ?? shiftDay(summary.today, -28)
 }
-function aggregate(matches: Match[], possible: number, includeAutomatic: boolean) {
-  const days = matches.filter((day) => includeAutomatic || !day.automatic)
-  const count = days.length
-  const sum = (key: 'weight' | 'fat' | 'intake' | 'total' | 'deficit') =>
-    days.reduce((total, day) => total + day[key], 0)
-  // Discard floating point cancellation noise before testing signs.
-  const weight = Number(sum('weight').toFixed(10))
-  const fat = Number(sum('fat').toFixed(10))
-  const deficit = sum('deficit')
-  const enough = count >= 3
+
+type Totals = { count: number; deficit: number; weight: number; fat: number }
+const zero: Totals = { count: 0, deficit: 0, weight: 0, fat: 0 }
+const add = (a: Totals, b: Totals): Totals => ({
+  count: a.count + b.count,
+  deficit: a.deficit + b.deficit,
+  weight: a.weight + b.weight,
+  fat: a.fat + b.fat,
+})
+
+function metrics(sum: Totals) {
+  // Remove cancellation noise, without rounding intermediate amounts for display.
+  const weight = Number(sum.weight.toFixed(10))
+  const fat = Number(sum.fat.toFixed(10))
+  const theoretical = sum.deficit / kcalPerKg
   return {
-    count,
-    possible,
-    automatic: matches.filter((day) => day.automatic).length,
-    first: days[0]?.date,
-    last: days.at(-1)?.date,
-    coverage: possible ? count / possible : null,
-    intake: count ? sum('intake') / count : null,
-    total: count ? sum('total') / count : null,
-    average: count ? deficit / count : null,
-    deficit: count ? deficit : null,
-    theoretical: count ? deficit / kcalPerKg : null,
-    weight: count ? weight : null,
-    fat: count ? fat : null,
-    share: enough && weight > 0 && fat > 0 ? fat / weight : null,
-    correspondence: enough && deficit > 0 && fat > 0 ? (fat * kcalPerKg) / deficit : null,
+    ...sum,
+    weight,
+    fat,
+    theoretical,
+    share: sum.count >= 7 && weight > 0 && fat > 0 ? fat / weight : null,
+    correspondence: theoretical > 0 ? fat / theoretical : null,
   }
 }
 
+export type EfficiencyStats = ReturnType<typeof metrics>
+export type EfficiencyInterval = EfficiencyStats & { date: string; end: string }
+export type EfficiencyPoint = EfficiencyStats & {
+  date: string
+  interval: EfficiencyInterval | null
+}
+const elapsed = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86400000
+
 export function lossEfficiency(
-  summary: Pick<HealthSummary, 'earlier' | 'energy' | 'meals' | 'today'>,
+  summary: Pick<HealthSummary, 'efficiencyStart' | 'earlier' | 'energy' | 'meals' | 'today'>,
   records: readonly Measurement[],
-  includeAutomatic = false,
+  from: string = defaultEfficiencyStart(summary),
 ) {
   const { today, earlier } = summary
   const history = {
@@ -102,58 +101,85 @@ export function lossEfficiency(
   }
   const meals = new Map(history.meals.map((day) => [day.date, day.entries]))
   const readings = morningReadings(records)
-  const matches: Match[] = []
-  const byWeek = new Map<string, Match[]>()
-  for (const day of dailyEnergy(history, records)) {
-    const { date, intake, total, deficit } = day
-    if (date >= today || intake === null || total === null || total <= 0 || deficit === null)
+  const deficits = new Map<string, number>()
+  for (const { date, intake, total, deficit } of dailyEnergy(history, records)) {
+    if (date < from || date >= today || intake === null || !total || total <= 0 || deficit === null)
       continue
     const entries = meals.get(date)
     if (
-      !entries ||
-      !mainMeals.every((meal) =>
+      entries &&
+      mainMeals.every((meal) =>
         entries.some(
           (entry) => entry.meal === meal && (entry.source === 'skipped' || entry.kcal !== null),
         ),
       )
     )
-      continue
+      deficits.set(date, deficit)
+  }
+  const points: EfficiencyPoint[] = []
+  const byWeek = new Map<string, EfficiencyInterval[]>()
+  const bridges: EfficiencyInterval[] = []
+  const intervals: EfficiencyInterval[] = []
+  let sum = zero
+  for (const [date, first] of deficits) {
     const start = readings.get(date)
-    const end = readings.get(shiftDay(date, 1))
-    if (!start || !end) continue
-    const match = {
-      date,
-      intake,
-      total,
-      deficit,
-      weight: start.weight - end.weight,
-      fat: start.fat - end.fat,
-      automatic: entries.some((entry) => entry.source === 'automatic'),
+    if (!start) continue
+    const tomorrow = shiftDay(date, 1)
+    const end = readings.has(tomorrow) ? tomorrow : shiftDay(date, 2)
+    const finish = readings.get(end)
+    const extra = end === tomorrow ? 0 : deficits.get(tomorrow)
+    if (!finish || extra === undefined || end > today) continue
+    // Only adjacent observed mornings can bound an interval. Never interpolate its interior.
+    const delta = {
+      count: end === tomorrow ? 1 : 2,
+      deficit: first + extra,
+      weight: start.weight - finish.weight,
+      fat: start.fat - finish.fat,
     }
-    matches.push(match)
+    const interval = { date, end, ...metrics(delta) }
+    intervals.push(interval)
+    if (points.at(-1)?.date !== date) points.push({ date, interval: null, ...metrics(sum) })
+    sum = add(sum, delta)
+    points.push({ date: end, interval, ...metrics(sum) })
     const monday = weekStart(date)
-    const week = byWeek.get(monday) ?? []
-    week.push(match)
-    byWeek.set(monday, week)
+    if (end > shiftDay(monday, 7)) bridges.push(interval)
+    else {
+      const week = byWeek.get(monday) ?? []
+      week.push(interval)
+      byWeek.set(monday, week)
+    }
   }
-  const elapsed = (date: string) => (Date.parse(today) - Date.parse(date)) / 86400000
-  const from = [...readings.keys()].filter((date) => date <= today).sort()[0] ?? today
-  const weeks = []
-  const current = weekStart(today)
-  for (let monday = weekStart(from); monday <= current; monday = shiftDay(monday, 7)) {
-    weeks.push({
+  const weeks = Array.from(byWeek, ([monday, rows]) => {
+    const start = from > monday ? from : monday
+    const limit = shiftDay(monday, 7)
+    const end = limit > today ? today : limit
+    return {
       monday,
-      sunday: shiftDay(monday, 6),
-      current: monday === current,
-      ...aggregate(byWeek.get(monday) ?? [], Math.min(elapsed(monday), 7), includeAutomatic),
-    })
+      start,
+      until: shiftDay(end, -1),
+      current: limit > today,
+      possible: elapsed(start, end),
+      rows,
+      ...metrics(rows.reduce(add, zero)),
+    }
+  })
+  function recent(days: number) {
+    const start = shiftDay(today, -days)
+    const window = intervals.filter((row) => row.date >= start).reduce(add, zero)
+    return window.count === days
+      ? { weight: (window.weight * 7) / days, fat: (window.fat * 7) / days }
+      : null
   }
+  const possible = Math.max(0, elapsed(from, today))
   return {
     from,
     until: shiftDay(today, -1),
-    overall: aggregate(matches, elapsed(from), includeAutomatic),
+    points,
     weeks,
+    bridges,
+    overall: { ...metrics(sum), possible, coverage: possible ? sum.count / possible : null },
+    fortnight: recent(14),
+    month: recent(28),
   }
 }
-
 export type EfficiencyWeek = ReturnType<typeof lossEfficiency>['weeks'][number]

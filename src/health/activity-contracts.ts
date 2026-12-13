@@ -123,6 +123,7 @@ export const mealUpdate = z.discriminatedUnion('action', [
 export type MealUpdate = z.infer<typeof mealUpdate>
 
 export const healthSummarySchema = z.object({
+  efficiencyStart: z.iso.date().optional(),
   earlier: z.object({ energy: z.array(energySchema), meals: z.array(mealDay) }).optional(),
   today: z.iso.date(),
   energy: z.array(energySchema),
