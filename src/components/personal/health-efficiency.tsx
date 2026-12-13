@@ -411,7 +411,7 @@ function Weekly({
     max = Math.max(0, ...values)
   const position = (v: number) => 2 + ((v - min) / (max - min || 1)) * 96
   const grid =
-    'grid grid-cols-[1.25fr_1fr_1fr_1fr_12px] items-center gap-1 py-3 text-right text-xs sm:grid-cols-[1.25fr_1.4fr_1fr_1fr_1fr_1fr_14px] sm:text-sm lg:grid-cols-[1fr_1.5fr_1fr_1fr_1.5fr_1fr_1fr_14px]'
+    'grid grid-cols-[1.25fr_1fr_1fr_1fr_12px] items-center gap-1 py-3 text-right text-xs sm:grid-cols-[1fr_1fr_1.45fr_1.15fr_1fr_1fr_1fr_14px] sm:text-sm lg:grid-cols-[1fr_1.8fr_1.35fr_1.1fr_0.9fr_1.4fr_0.9fr_0.9fr_14px]'
   return (
     <div className="border-t px-4 py-5 sm:px-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -444,7 +444,8 @@ function Weekly({
             <span className="lg:hidden">{t('shortRate')}</span>
             <span className="hidden lg:inline">{t('correspondence')}</span>
           </span>
-          <span className="hidden sm:inline">{t('gapKcal')}</span>
+          <span className="hidden break-keep sm:inline">{t('deficit')} kcal</span>
+          <span className="hidden break-keep sm:inline">{t('average')} kcal</span>
           <span>{t('refKg')}</span>
           <span className="hidden lg:inline">{t('compare')}</span>
           <span>{t('fatKg')}</span>
@@ -468,7 +469,22 @@ function Weekly({
               {row.current && <small className="block text-muted-foreground">{t('current')}</small>}
             </span>
             <strong className={violet}>{percent(row.correspondence)}</strong>
-            <span className="hidden sm:inline">{number(row.deficit, 0)}</span>
+            <span className="order-last col-span-full flex justify-between gap-x-2 pt-1 sm:contents">
+              <span className="max-sm:text-left">
+                <span className="text-muted-foreground max-[400px]:block sm:hidden">
+                  {t('deficit')}{' '}
+                </span>
+                {number(row.deficit, 0)}
+                <span className="sm:hidden"> kcal</span>
+              </span>
+              <span>
+                <span className="text-muted-foreground max-[400px]:block sm:hidden">
+                  {t('average')}{' '}
+                </span>
+                {number(row.deficit / row.count, 0)}
+                <span className="sm:hidden"> kcal</span>
+              </span>
+            </span>
             <span className={blue}>{number(row.theoretical)}</span>
             <svg viewBox="0 0 100 12" aria-hidden="true" className="hidden w-full lg:block">
               <rect
@@ -493,9 +509,7 @@ function Weekly({
           </summary>
           <div className="space-y-3 pb-3 text-xs">
             <p>
-              {row.start} – {row.until} · {t('deficit')} {number(row.deficit, 0)} kcal ·{' '}
-              {t('weight')} {number(row.weight)} kg · {t('average')}{' '}
-              {number(row.deficit / row.count, 0)} kcal{' '}
+              {row.start} – {row.until} · {t('weight')} {number(row.weight)} kg{' '}
               {row.share !== null && (
                 <>
                   · {t('share')} {percent(row.share)}
