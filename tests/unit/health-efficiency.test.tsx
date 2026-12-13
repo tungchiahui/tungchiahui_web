@@ -231,3 +231,19 @@ it('keeps Sunday bridges out of both weeks and refuses incomplete or long gaps',
   input.meals.splice(7, 1)
   expect(lossEfficiency(input, rows, date(5)).overall).toMatchObject({ count: 2, weight: 2 })
 })
+
+it('shows the weekly total and mean per paired day before expanding, including two-day intervals', () => {
+  const input = summary()
+  input.today = date(4)
+  input.energy[1] = { date: date(1), activeKcal: 801, restingKcal: 1700 }
+  input.meals.splice(2, 1)
+  render(
+    <NextIntlClientProvider locale="zh-cn" timeZone="Asia/Shanghai" messages={messages}>
+      <HealthEfficiency summary={input} records={records.filter((_, i) => i !== 1)} />
+    </NextIntlClientProvider>,
+  )
+  const week = screen.getByText('3/4 天').closest('summary')
+  expect(week).toHaveTextContent('累计热量缺口 2,001 kcal')
+  expect(week).toHaveTextContent('日均缺口 667 kcal')
+  expect(week?.parentElement).not.toHaveAttribute('open')
+})
