@@ -17,6 +17,10 @@ import {
   productionAlertRules,
 } from '../../src/observability/policy'
 import { emitTelemetry, safeErrorAttributes } from '../../src/observability/telemetry'
+import {
+  backupReplicaPolicySchema,
+  hasVerifiedBackupReplicas,
+} from '../../src/recovery/replica-policy'
 
 const httpsOrInternalGatewayUrl = z.url().superRefine((value, context) => {
   const url = new URL(value)
@@ -45,6 +49,7 @@ const configuration = z
       z.url().startsWith('https://').optional(),
     ),
     OBSERVABILITY_BACKUP_MAX_AGE_SECONDS: z.coerce.number().int().positive(),
+    BACKUP_REPLICA_POLICY: backupReplicaPolicySchema,
     OBSERVABILITY_CONTROL_URL: z.url(),
     OBSERVABILITY_DEPLOY_AGENT_URL: z.url(),
     OBSERVABILITY_DISK_CRITICAL_PERCENT: z.coerce.number().min(50).max(99),
@@ -278,9 +283,7 @@ async function collect() {
     infrastructure?.backup === null ||
     infrastructure?.backup === undefined ||
     infrastructure.backup.ageSeconds > configuration.OBSERVABILITY_BACKUP_MAX_AGE_SECONDS ||
-    !infrastructure.backup.valid ||
-    infrastructure.backup.primaryReplicaStatus !== 'fresh' ||
-    infrastructure.backup.offsiteReplicaStatus !== 'fresh' ||
+    !hasVerifiedBackupReplicas(infrastructure.backup, configuration.BACKUP_REPLICA_POLICY) ||
     !infrastructure.backup.walArchivePresent ||
     restoreDrillAgeSeconds > configuration.OBSERVABILITY_RESTORE_DRILL_MAX_AGE_SECONDS
   const currentProbeHas5xx = [publicPath.status, originPath.status].some(
@@ -362,6 +365,7 @@ async function collect() {
     applicationJobBacklog: applicationJobs?.backlog_count ?? null,
     applicationJobBudgetStops: applicationJobs?.budget_stop_count ?? null,
     auditEventCount: infrastructure?.audit.count ?? null,
+    backupReplicaPolicy: configuration.BACKUP_REPLICA_POLICY,
     controlStateIntegrity: infrastructure?.integrity ?? 'unavailable',
     diskUsedPercent: Number(diskPercent.toFixed(2)),
     firingAlerts,

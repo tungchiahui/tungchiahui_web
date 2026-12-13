@@ -154,6 +154,7 @@ Cloudflare R2 是整个 AList Bucket 的 Off-site Replica；两者接口均保�
 独立 Credential。AList v3 的 S3 Credential 是实例级，因此 Asset/Backup 以固定 Prefix、应用
 只读接口和 Public Prefix Deny 隔离。Recovery Generation 必须先完整写入并验证 AList，再从 AList
 镜像到 R2；Restore 优先 AList，并在 Primary 不可用或校验失败时回退 R2。
+ADR 0039 的 `primary-only` 暂停模式只向 AList 写入新备份，也只从 AList 执行正常恢复。
 
 ### Next.js Blue/Green Application
 

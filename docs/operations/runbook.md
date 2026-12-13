@@ -263,7 +263,11 @@ Break-glass 仅替换请求到达路径，不替换 Recovery Engine：它必须�
 ./site backup status
 ```
 
-只有同时满足以下证据才把 Backup 视为有效：pgBackRest `check`/`verify` 成功、WAL Max 已记录、AList Primary `BACKUP_S3_*` 与 R2 Off-site `BACKUP_OFFSITE_S3_*` 均为 `fresh`、两端 Manifest/逐对象 SHA-256 读回一致。任一检查失败会保留失败记录但 `valid=false`，不得用于自动 Restore 选择。写入顺序固定为 Local -> AList 完整验证 -> 从 AList 镜像 R2；AList 失败时不得触碰 R2。只有 Primary 已 Fresh 时才可用 `retry-offsite` 单独重试 R2，该命令不会新建 pgBackRest Backup。
+有效 Backup 必须通过 pgBackRest `check`/`verify`、记录 WAL Max，并完成当前策略要求的
+Manifest 和逐对象 SHA-256 读回。双副本模式按 Local -> AList -> R2 顺序执行，两端必须为
+`fresh`。只有 Primary 为 `fresh` 时才可用 `retry-offsite` 重试 R2，命令复用既有 Backup。
+ADR 0039 的 `primary-only` 模式要求 AList 为 `fresh`，Off-site 为 `pending`，并暂停
+`retry-offsite`。任何必需检查失败均保留原记录并标记 `valid=false`，恢复操作会跳过该备份。
 
 Production 定时器固定在 `03:05 Asia/Hong_Kong`，周日 Full、其余日期 Differential，以 `scheduled-daily-protection:production:<date>` 创建一个 Recovery Operation。按 Database → encrypted Control-state → Asset Mirror → verified Daily Manifest 执行，SQLite result/phase 保留完成组件与失败组件。Assets 失败时数据库仍 valid；重跑同日 Scheduler 复用原 Operation。旧 Timer 单元名保留，已有当天旧 Backup Operation 不重复补跑。Provision 默认不安装/启用，原启用授权边界不变。pgBackRest 自动执行本地 Expire；每日流程不删除远端对象，独立审计清理遵守 ADR 0025。具体重试/恢复见 backup-and-recovery 和 ADR 0026。
 

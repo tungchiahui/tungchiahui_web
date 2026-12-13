@@ -264,8 +264,9 @@ export async function createRetentionCleanupPlan(
     input.runtimeReleaseShas,
   )
   const backupCandidates = planBackupRetention(input.backups, input.operations, evaluatedAt)
+  const backupRecords = input.recovery.replicaPolicy === 'dual' ? backupCandidates.candidates : []
   const backupDelete = await Promise.all(
-    backupCandidates.candidates.map(async (record) => {
+    backupRecords.map(async (record) => {
       const keys = await listReplicaKeys(input.recovery, record.repositoryGeneration)
       return Object.freeze({
         backupId: record.backupId,
@@ -278,7 +279,10 @@ export async function createRetentionCleanupPlan(
   )
   const withoutHash = Object.freeze({
     backup: Object.freeze({
-      blockedReason: backupCandidates.blockedReason,
+      blockedReason:
+        input.recovery.replicaPolicy === 'primary-only'
+          ? 'remote backup retention is paused under the primary-only replica policy'
+          : backupCandidates.blockedReason,
       cutoff: backupCandidates.cutoff,
       delete: Object.freeze(backupDelete.toSorted((a, b) => a.backupId.localeCompare(b.backupId))),
       protectedFullChains: backupCandidates.protectedFullChains,
@@ -321,7 +325,11 @@ export async function executeRetentionCleanup(
   recovery: RecoveryConfiguration,
   dockerSocketPath: string,
 ) {
-  await deleteKeys(recovery, plan)
+  if (plan.backup.delete.length > 0) {
+    if (recovery.replicaPolicy === 'primary-only')
+      throw new Error('Remote backup retention is paused under the primary-only replica policy')
+    await deleteKeys(recovery, plan)
+  }
   for (const image of plan.docker.delete) {
     const response = await requestDockerJson(
       dockerSocketPath,

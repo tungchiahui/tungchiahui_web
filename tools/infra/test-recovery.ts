@@ -62,6 +62,7 @@ const backupResultSchema = z
       backupId: z.string(),
       measuredBytes: z.number().int().nonnegative(),
       measuredSeconds: z.number().nonnegative(),
+      offsiteReplicaStatus: z.enum(['fresh', 'pending']),
       repositoryGeneration: z.string().min(1),
       valid: z.literal(true),
       walArchiveMax: z.string().nullable(),
@@ -311,7 +312,7 @@ function switchPostgres(image: string) {
   startPostgres(image)
 }
 
-function recoveryEnvironment(backupPort: number) {
+function recoveryEnvironment(backupPort: number, primaryOnly: boolean) {
   return [
     'PGBACKREST_REPO1_CIPHER_PASS',
     cipher,
@@ -333,6 +334,8 @@ function recoveryEnvironment(backupPort: number) {
     '/control-state/control.db',
     'SITE_RUNTIME_MODE',
     'test',
+    'BACKUP_REPLICA_POLICY',
+    primaryOnly ? 'primary-only' : 'dual',
     'BACKUP_S3_ENDPOINT',
     `http://127.0.0.1:${String(backupPort)}`,
     'BACKUP_S3_REGION',
@@ -346,7 +349,7 @@ function recoveryEnvironment(backupPort: number) {
     'BACKUP_S3_FORCE_PATH_STYLE',
     'true',
     'BACKUP_OFFSITE_S3_ENDPOINT',
-    `http://127.0.0.1:${String(backupPort)}`,
+    primaryOnly ? 'http://127.0.0.1:1' : `http://127.0.0.1:${String(backupPort)}`,
     'BACKUP_OFFSITE_S3_REGION',
     'us-east-1',
     'BACKUP_OFFSITE_S3_BUCKET',
@@ -375,6 +378,7 @@ function runRecovery(
   action: 'backup' | 'control-state-restore' | 'offsite-retry' | 'restore' | 'daily-protection',
   argument: string,
   allowFailure = false,
+  primaryOnly = false,
 ) {
   const result = docker(
     [
@@ -384,7 +388,7 @@ function runRecovery(
       'host',
       '--user',
       '70:10050',
-      ...recoveryEnvironment(backupPort),
+      ...recoveryEnvironment(backupPort, primaryOnly),
       '--mount',
       `type=bind,source=${pgDataRoot},target=/var/lib/postgresql`,
       '--mount',
@@ -688,7 +692,7 @@ async function main() {
     )
     expect(
       daily.controlState !== undefined &&
-        daily.assets !== undefined &&
+        daily.assets?.status === 'completed' &&
         daily.health !== undefined &&
         daily.manifestSha256 !== undefined,
       'Daily protection did not verify all components',
@@ -699,13 +703,28 @@ async function main() {
     )
     expect(
       dailyReplay.database?.backupId === daily.database?.backupId &&
-        dailyReplay.assets?.manifestKey === daily.assets?.manifestKey &&
+        dailyReplay.assets?.status === 'completed' &&
+        dailyReplay.assets.manifestKey === daily.assets.manifestKey &&
         dailyReplay.controlState?.objectKey === daily.controlState?.objectKey &&
         dailyReplay.health?.sha256 === daily.health.sha256,
       'Daily protection replay repeated a completed component',
     )
     psql("INSERT INTO app.recovery_fixture VALUES ('incremental-later'); SELECT pg_switch_wal();")
     const incremental = backupResultSchema.parse(runRecovery(backupPort, 'backup', 'incr'))
+    const primaryOnly = backupResultSchema.parse(
+      runRecovery(backupPort, 'backup', 'incr', false, true),
+    )
+    expect(
+      primaryOnly.backup.offsiteReplicaStatus === 'pending',
+      'Disabled off-site replication was recorded as healthy',
+    )
+    const pausedDaily = dailyProtectionProgressSchema.parse(
+      runRecovery(backupPort, 'daily-protection', JSON.stringify(dailyInput), false, true),
+    )
+    expect(
+      pausedDaily.assets?.status === 'paused' && pausedDaily.manifestSha256 !== undefined,
+      'Daily protection required the off-site asset mirror while paused',
+    )
     docker(['stop', '--time', '30', postgresName])
     const targetDataPath = join(pgDataRoot, '18', 'docker')
     if (input.PHASE13_SOURCE_POSTGRES_IMAGE) {
@@ -729,6 +748,25 @@ async function main() {
       verifySearchAndPrivacy()
       docker(['stop', '--time', '30', postgresName])
     }
+    writeFileSync(join(targetDataPath, '.tungchiahui-disposable-recovery-target'), 'test')
+    const primaryRestore = z.object({ repositorySource: z.literal('primary-s3') }).parse(
+      runRecovery(
+        backupPort,
+        'restore',
+        JSON.stringify({
+          confirmation: 'RESTORE-TEST',
+          environment: 'test',
+          selector: { backupId: primaryOnly.backup.backupId },
+        }),
+        false,
+        true,
+      ),
+    )
+    expect(primaryRestore.repositorySource === 'primary-s3', 'Primary-only restore used R2')
+    docker(['start', postgresName])
+    waitForPostgres()
+    expect(applicationFingerprint() === baseline, 'Primary-only restore changed application data')
+    docker(['stop', '--time', '30', postgresName])
     await removePrimaryReplica(backupPort)
     writeFileSync(join(targetDataPath, '.tungchiahui-disposable-recovery-target'), 'test')
     const rejectedPartialRestore = z

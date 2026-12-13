@@ -23,6 +23,7 @@ import {
   restoreEncryptedControlStateArtifact,
 } from './control-state-snapshot'
 import { checkPgBackRest, restorePgBackRest, runPgBackRestBackup } from './pgbackrest'
+import { type BackupReplicaPolicy, hasVerifiedBackupReplicas } from './replica-policy'
 import {
   createRepositoryManifest,
   materializeRepositoryReplica,
@@ -75,7 +76,7 @@ export async function executeDatabaseBackup(
       (reason: unknown) => Object.freeze({ reason, status: 'rejected' as const }),
     )
   const offsite =
-    primary.status === 'fulfilled'
+    configuration.replicaPolicy === 'dual' && primary.status === 'fulfilled'
       ? await Promise.resolve()
           .then(() =>
             mirrorRepositoryReplica(
@@ -108,7 +109,9 @@ export async function executeDatabaseBackup(
     primaryReplicaStatus: primary.status === 'fulfilled' ? 'fresh' : 'failed',
     repositoryGeneration: generation,
     stanza: configuration.stanza,
-    valid: primary.status === 'fulfilled' && offsite.status === 'fulfilled',
+    valid:
+      primary.status === 'fulfilled' &&
+      (configuration.replicaPolicy === 'primary-only' || offsite.status === 'fulfilled'),
     walArchiveMax: backup.walArchiveMax,
   })
   recordRecoveryBackup(configuration.controlStatePath, record)
@@ -143,6 +146,8 @@ export async function executeOffsiteReplicaRetry(
   configuration: RecoveryConfiguration,
   backupId: string,
 ) {
+  if (configuration.replicaPolicy === 'primary-only')
+    throw new Error('Off-site backup writes are paused')
   const record = getRecoveryBackup(configuration.controlStatePath, backupId)
   if (!record) throw new Error('Backup record was not found for off-site retry')
   if (record.primaryReplicaStatus !== 'fresh') {
@@ -219,11 +224,10 @@ export async function executeControlStateBackup(configuration: RecoveryConfigura
       artifact,
       configuration.primary,
     )
-    const offsite = await mirrorControlStateArtifact(
-      artifact,
-      configuration.primary,
-      configuration.offsite,
-    )
+    const offsite =
+      configuration.replicaPolicy === 'dual'
+        ? await mirrorControlStateArtifact(artifact, configuration.primary, configuration.offsite)
+        : null
     return Object.freeze({ artifact, offsite, primary })
   } finally {
     rmSync(snapshotPath, { force: true })
@@ -234,13 +238,14 @@ export async function executeControlStateBackup(configuration: RecoveryConfigura
 function chooseBackupRecord(
   records: readonly RecoveryBackupRecord[],
   selector: Readonly<{ backupId: string }> | Readonly<{ targetTime: string }>,
+  policy: BackupReplicaPolicy,
 ) {
   if ('backupId' in selector) {
     return records.find((record) => record.backupId === selector.backupId)
   }
   // The newest repository snapshot contains the widest archived-WAL range. pgBackRest
   // independently selects the newest base backup that begins before the PITR target.
-  return records.find((record) => record.valid)
+  return records.find((record) => hasVerifiedBackupReplicas(record, policy))
 }
 
 export function prepareRestoreTarget(
@@ -298,20 +303,20 @@ export async function executeDatabaseRestore(
   const record = chooseBackupRecord(
     listRecoveryBackups(configuration.controlStatePath, 100),
     parsed.selector,
+    configuration.replicaPolicy,
   )
-  if (
-    !record?.valid ||
-    record.primaryReplicaStatus !== 'fresh' ||
-    record.offsiteReplicaStatus !== 'fresh'
-  ) {
-    throw new Error('No fully verified primary and off-site backup is available for restore')
+  if (!record || !hasVerifiedBackupReplicas(record, configuration.replicaPolicy)) {
+    throw new Error('No backup verified under the active replica policy is available for restore')
   }
   let replicaSource: 'off-site-s3' | 'primary-s3' | null = null
   let restoreFailure: unknown
-  for (const candidate of [
+  const replicas = [
     { configuration: configuration.primary, source: 'primary-s3' as const },
-    { configuration: configuration.offsite, source: 'off-site-s3' as const },
-  ]) {
+    ...(configuration.replicaPolicy === 'dual'
+      ? [{ configuration: configuration.offsite, source: 'off-site-s3' as const }]
+      : []),
+  ]
+  for (const candidate of replicas) {
     try {
       const manifest = await readRepositoryManifestFromReplica(
         record.repositoryGeneration,
@@ -332,7 +337,7 @@ export async function executeDatabaseRestore(
     }
   }
   if (replicaSource === null) {
-    throw new Error('Primary and off-site repository replicas are both unavailable', {
+    throw new Error('No verified repository replica could be restored', {
       cause: restoreFailure,
     })
   }
@@ -392,7 +397,7 @@ export async function restoreLatestControlStateFromReplica(
   targetPath: string,
 ) {
   let restoreFailure: unknown
-  for (const replica of [configuration.primary, configuration.offsite]) {
+  for (const replica of configuredReplicas(configuration)) {
     try {
       const artifact = await readLatestControlStateArtifact(replica, configuration.mode)
       return await restoreControlStateFromReplica(configuration, artifact, targetPath, replica)
@@ -400,27 +405,31 @@ export async function restoreLatestControlStateFromReplica(
       restoreFailure = error
     }
   }
-  throw new Error('Primary and off-site control-state replicas are both unavailable', {
+  throw new Error('No verified control-state replica could be restored', {
     cause: restoreFailure,
   })
 }
 
-/** Read back the exact generation from both independent replicas before maintenance. */
+function configuredReplicas(configuration: RecoveryConfiguration) {
+  return configuration.replicaPolicy === 'dual'
+    ? [configuration.primary, configuration.offsite]
+    : [configuration.primary]
+}
+
+/** Read back the exact generation from every required replica before maintenance. */
 export async function verifyMaintenanceBackup(
   configuration: RecoveryConfiguration,
   backupId: string,
 ) {
   const record = getRecoveryBackup(configuration.controlStatePath, backupId)
   if (
-    !record?.valid ||
-    record.backupType !== 'full' ||
-    record.primaryReplicaStatus !== 'fresh' ||
-    record.offsiteReplicaStatus !== 'fresh'
+    record?.backupType !== 'full' ||
+    !hasVerifiedBackupReplicas(record, configuration.replicaPolicy)
   )
-    throw new Error('Maintenance requires a verified full backup on both replicas')
+    throw new Error('Maintenance requires a full backup verified under the active replica policy')
   checkPgBackRest({ configPath: configuration.pgBackRestConfigPath, stanza: configuration.stanza })
   await Promise.all(
-    [configuration.primary, configuration.offsite].map(async (replica) => {
+    configuredReplicas(configuration).map(async (replica) => {
       const manifest = await readRepositoryManifestFromReplica(record.repositoryGeneration, replica)
       if (
         manifest.backupId !== record.backupId ||

@@ -2,6 +2,7 @@ import { parseEnv } from 'node:util'
 
 import { z } from 'zod'
 
+import { backupReplicaPolicySchema } from '../../src/recovery/replica-policy'
 import { parseAssetStorageConfiguration } from '../../src/storage/configuration'
 import {
   parseS3ConnectionConfiguration,
@@ -25,6 +26,8 @@ export type AssetBackupConfiguration = Readonly<{
 
 export function parseAssetBackupConfiguration(input: string): AssetBackupConfiguration {
   const environment = parseEnv(input)
+  if (backupReplicaPolicySchema.parse(environment.BACKUP_REPLICA_POLICY) === 'primary-only')
+    throw new Error('Off-site backup writes are paused')
   const backupResult = backupEnvironmentSchema.safeParse(environment)
   if (!backupResult.success) {
     throw new StorageConfigurationError(

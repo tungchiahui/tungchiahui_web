@@ -14,6 +14,7 @@ import {
   updateInfrastructureOperationPhase,
 } from '../control-plane/control-state'
 import { validateMigrationPolicy } from '../database/migration-policy'
+import { type BackupReplicaPolicy, hasVerifiedBackupReplicas } from '../recovery/replica-policy'
 
 export const deploymentSlotSchema = z.enum(['blue', 'green'])
 export const deploymentReleaseSchema = z
@@ -67,6 +68,7 @@ type LeaseIdentity = Readonly<{ fencingToken: number; leaseOwner: string }>
 
 export type DeploymentEngineOptions = Readonly<{
   backupFreshnessSeconds: number
+  backupReplicaPolicy?: BackupReplicaPolicy
   controlStatePath: string
   journalPath: string
   leaseSeconds: number
@@ -111,13 +113,12 @@ export function hasFreshRecoverableBackup(
   backups: readonly RecoveryBackupRecord[],
   maximumAgeSeconds: number,
   now = new Date(),
+  policy: BackupReplicaPolicy = 'dual',
 ) {
   const maximumAge = z.number().int().positive().max(31_536_000).parse(maximumAgeSeconds)
   return backups.some(
     (backup) =>
-      backup.valid &&
-      backup.primaryReplicaStatus === 'fresh' &&
-      backup.offsiteReplicaStatus === 'fresh' &&
+      hasVerifiedBackupReplicas(backup, policy) &&
       now.getTime() - new Date(backup.completedAt).getTime() <= maximumAge * 1_000,
   )
 }
@@ -199,7 +200,12 @@ export async function executeDeploymentOperation(
     throw new Error('Requested release is already active')
   }
   const current = releaseFromRuntime(runtime, targetAlreadyCurrent ? 'last' : 'current')
-  const freshBackup = hasFreshRecoverableBackup(backups, options.backupFreshnessSeconds, now)
+  const freshBackup = hasFreshRecoverableBackup(
+    backups,
+    options.backupFreshnessSeconds,
+    now,
+    options.backupReplicaPolicy,
+  )
   let candidatePrepared =
     operation.operationType === 'deploy' && phase >= phaseIndex('candidate-prepared')
 

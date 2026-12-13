@@ -70,6 +70,9 @@ Limit、Ingress 或 Smoke Policy。Compose CLI 通过
 通过既有 provisioning/reconcile 重启受影响服务后再依赖新值，并运行
 `./site production doctor` 验证运行容器边界；不要在主机上另建第二份人工维护的 env 文件。
 
+ADR 0039 的 `BACKUP_REPLICA_POLICY` 决定备份副本门槛。设为 `primary-only` 时，
+高风险迁移依然要求原有效期内有通过 pgBackRest、WAL 和 AList 完整读回校验的备份。
+
 正常 Remote Operation 使用：
 
 ```text

@@ -43,7 +43,7 @@ async function readVerifiedReplica(storage: Replica, key: string) {
 export async function replicateHealthBackup(
   date: string,
   primary: Replica,
-  offsite: Replica,
+  offsite: Replica | undefined,
   createCiphertext: () => Promise<Buffer>,
   verifyLease: () => void = () => {},
 ) {
@@ -73,7 +73,7 @@ export async function replicateHealthBackup(
     await writeAndVerify(primary, body, artifact.sha)
   }
 
-  await writeAndVerify(offsite, artifact.body, artifact.sha)
+  if (offsite) await writeAndVerify(offsite, artifact.body, artifact.sha)
   return { status: 'completed' as const, objectKey: key, sha256: artifact.sha }
 }
 
@@ -83,7 +83,10 @@ export async function executeHealthBackup(
   verifyLease: () => void,
 ) {
   const primary = new S3ObjectStorageAdapter(configuration.primary)
-  const offsite = new S3ObjectStorageAdapter(configuration.offsite)
+  const offsite =
+    configuration.replicaPolicy === 'dual'
+      ? new S3ObjectStorageAdapter(configuration.offsite)
+      : undefined
   try {
     return await replicateHealthBackup(
       date,
@@ -112,6 +115,6 @@ export async function executeHealthBackup(
     )
   } finally {
     primary.destroy()
-    offsite.destroy()
+    offsite?.destroy()
   }
 }

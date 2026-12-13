@@ -46,6 +46,34 @@ const assets = {
 }
 
 describe('unified daily protection', () => {
+  it('rebuilds daily checkpoints when resuming under a different replica policy', async () => {
+    const writePrimary = vi.fn(async () => controlState)
+    const mirrorAssets = vi.fn(async () => assets)
+    const services: DailyProtectionServices = {
+      replicaPolicy: 'dual',
+      findExistingDatabase: async () => database,
+      database: async () => database,
+      controlState: writePrimary,
+      assets: mirrorAssets,
+      health: async () => health,
+      manifest: async () => ({ key: 'manifest', sha256: 'a'.repeat(64) }),
+    }
+    await runDailyProtection(
+      target,
+      {
+        replicaPolicy: 'primary-only',
+        database: { ...database, offsiteReplicaStatus: 'pending' },
+        controlState,
+        assets: { status: 'paused' },
+        health,
+      },
+      services,
+      () => {},
+    )
+    expect(writePrimary).toHaveBeenCalledOnce()
+    expect(mirrorAssets).toHaveBeenCalledOnce()
+  })
+
   it.each([0, 1])(
     'fails closed when replica %i corrupts manifest read-back',
     async (corruptReplica) => {

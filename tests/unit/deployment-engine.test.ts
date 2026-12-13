@@ -435,6 +435,18 @@ describe('Phase 14 shared deployment engine', () => {
     expect(
       hasFreshRecoverableBackup([{ ...record, primaryReplicaStatus: 'failed' }], 120, now),
     ).toBe(false)
+    const primaryOnly = { ...record, offsiteReplicaStatus: 'pending' as const }
+    expect(hasFreshRecoverableBackup([primaryOnly], 120, now)).toBe(false)
+    expect(hasFreshRecoverableBackup([primaryOnly], 120, now, 'primary-only')).toBe(true)
+    expect(hasFreshRecoverableBackup([primaryOnly], 30, now, 'primary-only')).toBe(false)
+    expect(
+      hasFreshRecoverableBackup(
+        [{ ...primaryOnly, primaryReplicaStatus: 'failed' }],
+        120,
+        now,
+        'primary-only',
+      ),
+    ).toBe(false)
   })
 
   it.each([
