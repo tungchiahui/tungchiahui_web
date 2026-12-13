@@ -15,6 +15,7 @@ import {
 } from '../../src/host-release/pgbouncer-image'
 import { tcrRepository } from '../../src/host-release/tcr'
 import { safeErrorAttributes } from '../../src/observability/telemetry'
+import { backupReplicaPolicySchema } from '../../src/recovery/replica-policy'
 
 async function main() {
   process.umask(0o007)
@@ -85,6 +86,7 @@ async function main() {
     }
     await executeDeploymentOperation(executing, lease, listRecoveryBackups(path, 100), platform, {
       backupFreshnessSeconds: configuration.DEPLOYMENT_BACKUP_MAX_AGE_SECONDS,
+      backupReplicaPolicy: backupReplicaPolicySchema.parse(process.env.BACKUP_REPLICA_POLICY),
       controlStatePath: path,
       journalPath: configuration.DEPLOYMENT_JOURNAL_PATH,
       leaseSeconds: 3600,

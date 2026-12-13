@@ -5,6 +5,7 @@ import {
   type S3ConnectionConfiguration,
   StorageConfigurationError,
 } from '../storage/contracts'
+import { type BackupReplicaPolicy, backupReplicaPolicySchema } from './replica-policy'
 
 const booleanStringSchema = z
   .enum(['true', 'false'])
@@ -21,6 +22,7 @@ const recoveryEnvironmentSchema = z.object({
   BACKUP_PGBACKREST_STANZA: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/),
   BACKUP_POSTGRES_DATA_PATH: z.string().startsWith('/'),
   BACKUP_REPLICATION_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(8),
+  BACKUP_REPLICA_POLICY: backupReplicaPolicySchema,
   BACKUP_WORK_DIRECTORY: z.string().startsWith('/'),
   BACKUP_S3_ACCESS_KEY_ID: z.string().min(1),
   BACKUP_S3_BUCKET: z.string().min(3),
@@ -48,6 +50,7 @@ export type RecoveryConfiguration = Readonly<{
   postgresDataPath: string
   offsite: S3ConnectionConfiguration
   primary: S3ConnectionConfiguration
+  replicaPolicy: BackupReplicaPolicy
   replicationConcurrency: number
   stanza: string
   workDirectory: string
@@ -104,6 +107,7 @@ export function parseRecoveryConfiguration(
     pgBackRestConfigPath: data.BACKUP_PGBACKREST_CONFIG_PATH,
     postgresDataPath: data.BACKUP_POSTGRES_DATA_PATH,
     primary,
+    replicaPolicy: data.BACKUP_REPLICA_POLICY,
     replicationConcurrency: data.BACKUP_REPLICATION_CONCURRENCY,
     stanza: data.BACKUP_PGBACKREST_STANZA,
     workDirectory: data.BACKUP_WORK_DIRECTORY,

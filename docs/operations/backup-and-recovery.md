@@ -80,6 +80,19 @@ Drill 验证层级、UUID 完整性、代表性 Task 标题/进度/备注/revisi
 
 ## 手动 Backup Command
 
+### 暂停 R2 时的生产备份
+
+ADR 0039 支持在生产 `/etc/tungchiahui/.env` 设置 `BACKUP_REPLICA_POLICY=primary-only`。
+发布支持该策略的镜像，并沿用生产 Host Reconcile 使 deploy-agent、Release Job 和
+observability-agent 读取同一策略。备份结果必须记录 AList `fresh`、Off-site `pending`
+和 `valid=true`，并保留 WAL 证据。每日任务继续验证 AList 中的 PostgreSQL、
+Control-state、健康导出和清单，资产镜像阶段记录 `paused`。
+
+暂停期间保留所有历史 R2 对象和原凭据，远程 Backup Generation 清理也暂停。
+恢复双副本策略时设置 `BACKUP_REPLICA_POLICY=dual`，收敛服务并验证一份新鲜双副本。
+
+### 执行命令
+
 ```bash
 ./site backup --environment production --type full --reason "scheduled full backup"
 ./site backup retry-offsite <backup-id> --environment production --reason "retry verified AList generation"

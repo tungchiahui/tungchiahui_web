@@ -113,6 +113,7 @@ Content Sync 必须：
 - 网站有意镜像的第三方静态资源
 
 生产 Backup S3（当前部署选择为 Cloudflare R2）用于数据库与 Control-state 的加密异地备份制品。
+ADR 0039 允许 Owner 在生产配置中暂时停止 R2 复制；暂停期间 AList 是唯一远端 Backup S3。
 
 不得在 S3 中存储 Canonical Article Markdown。
 
@@ -314,7 +315,7 @@ Backup Command 成功不足以证明可恢复性。
 - WAL Archival
 - 配置后的 PITR
 - Off-host Copy
-- R2 Off-site Replica
+- R2 Off-site Replica，暂停按 ADR 0039
 - Automated Restore Drill
 
 可能影响 Backup/Restore 行为的变更必须包含 Recovery Validation Plan。

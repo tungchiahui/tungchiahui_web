@@ -15,6 +15,11 @@ import {
 } from './engine'
 import { executeHealthBackup } from './health-backup'
 import { recoveryObjectKey } from './object-policy'
+import {
+  type BackupReplicaPolicy,
+  backupReplicaPolicySchema,
+  hasVerifiedBackupReplicas,
+} from './replica-policy'
 
 const sha = z.string().regex(/^[a-f0-9]{64}$/)
 const databaseSchema = z
@@ -25,7 +30,7 @@ const databaseSchema = z
     repositoryGeneration: z.string().min(1),
     manifestSha256: sha,
     primaryReplicaStatus: z.literal('fresh'),
-    offsiteReplicaStatus: z.literal('fresh'),
+    offsiteReplicaStatus: z.enum(['fresh', 'pending']),
   })
   .strict()
 const controlSchema = z
@@ -36,7 +41,7 @@ const controlSchema = z
   })
   .strict()
 const healthSchema = controlSchema
-const assetsSchema = z
+const completedAssetsSchema = z
   .object({
     status: z.literal('completed'),
     sourceObjects: z.number().int().nonnegative(),
@@ -48,12 +53,17 @@ const assetsSchema = z
     manifestSha256: sha,
   })
   .strict()
+const assetsSchema = z.discriminatedUnion('status', [
+  completedAssetsSchema,
+  z.object({ status: z.literal('paused') }).strict(),
+])
 export const dailyProtectionProgressSchema = z
   .object({
     database: databaseSchema.optional(),
     controlState: controlSchema.optional(),
     assets: assetsSchema.optional(),
     health: healthSchema.optional(),
+    replicaPolicy: backupReplicaPolicySchema.removeDefault().optional(),
     assetsProgress: z
       .object({
         checked: z.number().int().nonnegative(),
@@ -83,6 +93,7 @@ type ManifestComponents = Required<
 > &
   Pick<DailyProtectionProgress, 'health'>
 export type DailyProtectionServices = Readonly<{
+  replicaPolicy?: BackupReplicaPolicy
   findExistingDatabase: (
     target: DailyProtectionTarget,
   ) => Promise<z.infer<typeof databaseSchema> | null>
@@ -158,7 +169,7 @@ export async function replicateDailyProtectionManifest(
   manifest: ReturnType<typeof createDailyProtectionManifest>,
   replicas: readonly [
     Pick<ObjectStorage, 'putObject' | 'getObject'>,
-    Pick<ObjectStorage, 'putObject' | 'getObject'>,
+    ...Array<Pick<ObjectStorage, 'putObject' | 'getObject'>>,
   ],
 ) {
   for (const storage of replicas) {
@@ -189,10 +200,12 @@ export function createDailyProtectionServices(
   environment: Readonly<Record<string, string | undefined>>,
   options: DailyProtectionServiceOptions = {},
 ): DailyProtectionServices {
-  const source = parseAssetStorageConfiguration(environment)
+  const { replicaPolicy } = configuration
+  const source = replicaPolicy === 'dual' ? parseAssetStorageConfiguration(environment) : null
   if (
-    source.bucket === configuration.offsite.bucket ||
-    source.accessKeyId === configuration.offsite.accessKeyId
+    source &&
+    (source.bucket === configuration.offsite.bucket ||
+      source.accessKeyId === configuration.offsite.accessKeyId)
   ) {
     throw new Error('Asset source and off-site target must use separate buckets and credentials')
   }
@@ -207,6 +220,7 @@ export function createDailyProtectionServices(
       offsiteReplicaStatus: record.offsiteReplicaStatus,
     })
   return {
+    replicaPolicy,
     async findExistingDatabase(target) {
       const record = listRecoveryBackups(configuration.controlStatePath, 100).find(
         (item) =>
@@ -216,12 +230,13 @@ export function createDailyProtectionServices(
             hongKongDate(item.completedAt) === target.date),
       )
       if (!record) return null
-      if (!record.valid || record.offsiteReplicaStatus !== 'fresh') {
+      if (!hasVerifiedBackupReplicas(record, replicaPolicy)) {
+        if (replicaPolicy === 'primary-only') return null
         await executeOffsiteReplicaRetry(configuration, record.backupId)
         const retried = listRecoveryBackups(configuration.controlStatePath, 100).find(
           (item) => item.backupId === record.backupId,
         )
-        if (!retried?.valid)
+        if (!retried || !hasVerifiedBackupReplicas(retried, replicaPolicy))
           throw new Error('Daily database replica retry did not verify both copies')
         return component(retried)
       }
@@ -243,6 +258,7 @@ export function createDailyProtectionServices(
       })
     },
     async assets(onProgress) {
+      if (!source) return { status: 'paused' }
       const report = await executeAssetBackup(source, configuration.offsite, {
         execute: true,
         ...(options.assetDeadline === undefined ? {} : { deadline: options.assetDeadline }),
@@ -272,7 +288,7 @@ export function createDailyProtectionServices(
       if (report.sourceUnavailable > 0 || !report.manifestKey || !report.manifestSha256) {
         throw new Error('Asset backup did not verify every source object and its manifest')
       }
-      return assetsSchema.parse({
+      return completedAssetsSchema.parse({
         status: 'completed',
         sourceObjects: report.sourceObjects,
         copied: report.copied,
@@ -289,12 +305,16 @@ export function createDailyProtectionServices(
     async manifest(target, result) {
       const manifest = createDailyProtectionManifest(target, result)
       const primary = new S3ObjectStorageAdapter(configuration.primary)
-      const offsite = new S3ObjectStorageAdapter(configuration.offsite)
+      const offsite =
+        replicaPolicy === 'dual' ? new S3ObjectStorageAdapter(configuration.offsite) : undefined
       try {
-        return await replicateDailyProtectionManifest(manifest, [primary, offsite])
+        return await replicateDailyProtectionManifest(
+          manifest,
+          offsite ? [primary, offsite] : [primary],
+        )
       } finally {
         primary.destroy()
-        offsite.destroy()
+        offsite?.destroy()
       }
     },
   }
@@ -316,9 +336,15 @@ export async function runDailyProtection(
     })
     .strict()
     .parse(target)
-  let progress = dailyProtectionProgressSchema.parse(prior ?? {})
+  const replicaPolicy = services.replicaPolicy ?? 'dual'
+  const saved = dailyProtectionProgressSchema.parse(prior ?? {})
+  let progress: DailyProtectionProgress =
+    (saved.replicaPolicy ?? 'dual') === replicaPolicy ? saved : {}
   const update = (value: DailyProtectionProgress) => {
-    progress = dailyProtectionProgressSchema.parse(value)
+    progress = dailyProtectionProgressSchema.parse({
+      ...value,
+      ...(replicaPolicy === 'primary-only' ? { replicaPolicy } : {}),
+    })
     checkpoint(progress)
   }
   const begin = () => {

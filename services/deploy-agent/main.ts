@@ -202,7 +202,9 @@ async function executeClaimedRecovery() {
                 : progress.health
                   ? 'health-verified'
                   : progress.assets
-                    ? 'assets-verified'
+                    ? progress.assets.status === 'paused'
+                      ? 'assets-paused'
+                      : 'assets-verified'
                     : progress.assetsProgress
                       ? 'assets-running'
                       : progress.controlState
@@ -421,6 +423,7 @@ async function executeClaimedDeployment() {
       deploymentPlatform,
       {
         backupFreshnessSeconds: deployment.DEPLOYMENT_BACKUP_MAX_AGE_SECONDS,
+        backupReplicaPolicy: recovery.replicaPolicy,
         controlStatePath: configuration.CONTROL_STATE_PATH,
         journalPath: deployment.DEPLOYMENT_JOURNAL_PATH,
         leaseSeconds: 3_600,

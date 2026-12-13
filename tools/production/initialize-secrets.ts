@@ -14,6 +14,7 @@ import {
 } from '../../src/database/postgres-scram'
 import { healthReferenceProfileJsonSchema } from '../../src/health/contracts'
 import { smartscaleUserAliasesSchema } from '../../src/health/smartscale'
+import { backupReplicaPolicySchema } from '../../src/recovery/replica-policy'
 
 const publicJwkSchema = z
   .object({
@@ -133,6 +134,7 @@ const productionEnvironmentSchema = z
     BACKUP_OFFSITE_S3_FORCE_PATH_STYLE: z.enum(['true', 'false']),
     BACKUP_OFFSITE_S3_REGION: z.string().min(1),
     BACKUP_OFFSITE_S3_SECRET_ACCESS_KEY: z.string().min(1),
+    BACKUP_REPLICA_POLICY: backupReplicaPolicySchema,
     BACKUP_S3_ACCESS_KEY_ID: z.string().min(1),
     BACKUP_S3_BUCKET: z.string().min(3),
     BACKUP_S3_ENDPOINT: z.url(),
@@ -549,6 +551,7 @@ export function createProductionEnvironmentContents(backupIdentity: string, publ
     ['BACKUP_OFFSITE_S3_ACCESS_KEY_ID', 'REPLACE_WITH_OFFSITE_BACKUP_ACCESS_KEY'],
     ['BACKUP_OFFSITE_S3_SECRET_ACCESS_KEY', 'REPLACE_WITH_OFFSITE_BACKUP_SECRET_KEY'],
     ['BACKUP_OFFSITE_S3_FORCE_PATH_STYLE', 'false'],
+    ['BACKUP_REPLICA_POLICY', 'dual'],
     ['DEPLOYMENT_REGISTRY_USERNAME', 'REPLACE_WITH_GHCR_USERNAME'],
     ['DEPLOYMENT_REGISTRY_TOKEN', 'REPLACE_WITH_GHCR_PACKAGE_READ_TOKEN'],
     ['PGBOUNCER_USERLIST_BASE64', encodeBase64(pgbouncerUserlist)],
