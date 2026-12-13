@@ -39,6 +39,7 @@ const food = (index: number): MealDay => ({
 })
 function summary() {
   return healthSummarySchema.parse({
+    efficiencyStart: '2026-11-30',
     today: date(9),
     energy: records.map((_, i) => ({ date: date(i), activeKcal: 300, restingKcal: 1700 })),
     meals: records.map((_, i) => food(i)),
@@ -56,14 +57,11 @@ it('matches Sunday to Monday morning across New Year and excludes unfinished day
   expect(result.weeks).toHaveLength(2)
   expect(result.weeks[0]).toMatchObject({
     monday: date(0),
-    sunday: date(6),
+    until: date(6),
     count: 7,
     possible: 7,
     weight: 7,
     fat: 1.4,
-    intake: 1500,
-    total: 2000,
-    average: 500,
     deficit: 3500,
     current: false,
     theoretical: 3500 / 7700,
@@ -74,14 +72,14 @@ it('matches Sunday to Monday morning across New Year and excludes unfinished day
     possible: 2,
     weight: 2,
     share: null,
-    correspondence: null,
+    correspondence: expect.closeTo(3.08),
   })
   expect(result.overall.share).toBeCloseTo(0.2)
   expect(result.overall.correspondence).toBeCloseTo(3.08)
-  expect(lossEfficiency({ ...summary(), today: date(7) }, records).weeks.at(-1)).toMatchObject({
-    count: 0,
-    possible: 0,
-    coverage: null,
+  expect(lossEfficiency({ ...summary(), today: date(7) }, records).weeks).toHaveLength(1)
+  expect(result.points.at(-1)).toMatchObject({
+    date: date(9),
+    interval: { date: date(8), correspondence: expect.closeTo(3.08) },
   })
 })
 
@@ -102,24 +100,23 @@ it('uses the closest valid morning, never fills absent boundaries or sums across
   ]
   const result = lossEfficiency(input, rows)
   expect(result.overall).toMatchObject({
-    first: date(0),
-    last: date(8),
-    count: 4,
-    possible: 19,
-    weight: 14,
-    deficit: 2000,
-    fat: 2.8,
+    count: 6,
+    possible: 37,
+    weight: 16,
+    deficit: 3000,
+    fat: 3.2,
   })
-  expect(result.weeks.at(-2)).toMatchObject({ count: 2, share: null, weight: 12 })
-  expect(lossEfficiency({ ...input, meals: [] }, rows).overall).toMatchObject({
-    count: 0,
-    deficit: null,
-    weight: null,
-    share: null,
+  expect(result.weeks[0]).toMatchObject({ count: 4, share: null, weight: 14 })
+  expect(result.points.filter((p) => !p.interval).map((p) => p.date)).toEqual([date(0), date(4)])
+  expect(result.points.find((p) => p.date === date(6))?.interval).toMatchObject({
+    date: date(4),
+    count: 2,
+    deficit: 1000,
   })
+  expect(lossEfficiency({ ...input, meals: [] }, rows).points).toEqual([])
 })
 
-it('separates automatic meals and respects explicit zero intake and S400 basal estimates', () => {
+it('includes fixed meals, explicit zero intake and S400 basal estimates', () => {
   const input = summary()
   input.meals = [
     food(0),
@@ -131,12 +128,6 @@ it('separates automatic meals and respects explicit zero intake and S400 basal e
   input.meals[0]?.entries.push({ meal: 'snack', kcal: 200, source: 'automatic' })
   const rows = [scale(0, { basalMetabolism: 1800 }), ...records.slice(1)]
   expect(lossEfficiency(input, rows).overall).toMatchObject({
-    automatic: 1,
-    count: 1,
-    deficit: 2000,
-  })
-  expect(lossEfficiency(input, rows, true).overall).toMatchObject({
-    automatic: 1,
     count: 2,
     deficit: 2400,
   })
@@ -152,7 +143,7 @@ it('retains signed changes and treats each denominator independently', () => {
   expect(result.overall.correspondence).toBeGreaterThan(1)
   expect(
     lossEfficiency(input, [...records.slice(0, 9), scale(9, { bodyFat: 30 })]).overall,
-  ).toMatchObject({ fat: -6.3, share: null, correspondence: null })
+  ).toMatchObject({ fat: -6.3, share: null, correspondence: -10.78 })
   for (const restingKcal of [1200, 1100]) {
     const energy = input.energy.map((day) => ({ ...day, restingKcal }))
     const stats = lossEfficiency({ ...input, energy }, [
@@ -165,7 +156,7 @@ it('retains signed changes and treats each denominator independently', () => {
   }
 })
 
-it('pages into earlier history, switches ratios and displays unclipped chart readings', () => {
+it('shows historical readings, changes dates and switches plots', () => {
   const input = summary()
   input.earlier = { energy: input.energy, meals: input.meals }
   input.today = date(100)
@@ -176,13 +167,67 @@ it('pages into earlier history, switches ratios and displays unclipped chart rea
       <HealthEfficiency summary={input} records={records} />
     </NextIntlClientProvider>,
   )
-  expect(screen.getByText('本周进行中')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: '更早' }))
-  const plot = screen.getByRole('img', { name: '每周热量与脂肪变化对照' })
-  expect(plot.querySelectorAll('rect[rx]')).toHaveLength(4)
-  fireEvent.change(screen.getByLabelText('趋势指标'), { target: { value: 'correspondence' } })
+  expect(screen.getByLabelText('起始日期')).toHaveValue('2026-11-30')
+  expect(screen.queryByRole('button', { name: '恢复默认' })).toBeNull()
+  fireEvent.change(screen.getByLabelText('起始日期'), { target: { value: date(7) } })
+  expect(screen.getByRole('img').querySelectorAll('rect[rx]')).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: '恢复默认' }))
+  expect(screen.getByLabelText('起始日期')).toHaveValue('2026-11-30')
+  const plot = screen.getByRole('img', { name: '能量对应率 %' })
+  expect(plot.querySelectorAll('rect[rx]')).toHaveLength(10)
   expect(screen.getAllByText('308%').length).toBeGreaterThan(1)
-  expect(screen.getByRole('img', { name: '每周效率趋势' }).querySelectorAll('circle')).toHaveLength(
-    2,
+  fireEvent.click(screen.getByRole('button', { name: '累计减脂 kg' }))
+  expect(screen.getByRole('img', { name: '累计减脂 kg' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '近 4 周' }))
+  expect(screen.getByText(/暂无可配对/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '恢复默认' }))
+  expect(screen.getByRole('slider')).toBeVisible()
+})
+
+it('uses the ratio of totals rather than a mean, including signed and zero daily losses', () => {
+  const input = summary()
+  input.energy[1] = { date: date(1), activeKcal: 800, restingKcal: 1700 }
+  input.today = date(3)
+  const result = lossEfficiency(
+    input,
+    [scale(0), scale(1), scale(2, { weight: 91 }), scale(3, { weight: 91 })],
+    date(0),
   )
+  expect(result.points.map((p) => p.interval?.correspondence)).toEqual([
+    undefined,
+    expect.closeTo(3.08),
+    expect.closeTo(-3.08),
+    0,
+  ])
+  expect(result.overall.correspondence).toBeCloseTo(-0.77)
+  expect(result.weeks[0]?.correspondence).toBeCloseTo(-0.77)
+  expect(result.overall.coverage).toBe(1)
+  expect(lossEfficiency(input, records, date(2)).overall).toMatchObject({
+    possible: 1,
+    count: 1,
+    correspondence: expect.closeTo(3.08),
+    share: null,
+  })
+  expect(lossEfficiency(input, records, date(3)).points).toEqual([])
+})
+
+it('keeps Sunday bridges out of both weeks and refuses incomplete or long gaps', () => {
+  const input = summary()
+  const rows = records.filter((_, i) => i !== 7)
+  const result = lossEfficiency(input, rows, date(5))
+  expect(result.bridges).toMatchObject([{ date: date(6), end: date(8), count: 2 }])
+  expect(result.weeks.map((w) => [w.count, w.possible])).toEqual([
+    [1, 2],
+    [1, 2],
+  ])
+  expect(result.overall).toMatchObject({ count: 4, possible: 4, weight: 4 })
+  expect(
+    lossEfficiency(
+      input,
+      rows.filter((_, i) => i !== 6),
+      date(5),
+    ).overall.count,
+  ).toBe(1)
+  input.meals.splice(7, 1)
+  expect(lossEfficiency(input, rows, date(5)).overall).toMatchObject({ count: 2, weight: 2 })
 })

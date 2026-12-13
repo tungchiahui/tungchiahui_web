@@ -17,6 +17,9 @@ import {
 } from './activity-contracts'
 import { resolveNutrition } from './nutrition-log'
 
+// Fixed independently of weightMilestoneStart. Keep this owner date out of public bundles.
+const efficiencyStart = '2026-11-30'
+
 function recordLocation(record: HealthBatch['records'][number]) {
   if ('date' in record) return { key: record.date, date: record.date }
   const epoch = 'time' in record ? record.time : record.start
@@ -119,6 +122,7 @@ export class HealthActivityRepository {
           presets,
         )
         return healthSummarySchema.parse({
+          efficiencyStart,
           earlier: {
             energy: energy.filter((day) => day.date < start),
             meals: nutrition.meals.filter((day) => day.date < start),
