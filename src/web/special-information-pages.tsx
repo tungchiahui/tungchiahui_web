@@ -30,8 +30,8 @@ const friends = [
     'friendTeams',
     'friendVinciName',
     'friendVinciBody',
-    'https://sdutvincirobot.top/',
-    'https://sdutvincirobot.top/images/logo.png',
+    'https://vinci.sdut.edu.cn/',
+    'https://vinci.sdut.edu.cn/favicon.ico',
     'friendCompetitionTag',
   ],
   [
@@ -40,6 +40,14 @@ const friends = [
     'friendQiqiBody',
     'https://sdutqiqi.cn/',
     'https://sdutqiqi.cn/favicon.ico',
+    'friendCompetitionTag',
+  ],
+  [
+    'friendTeams',
+    'friendYanyingName',
+    'friendYanyingBody',
+    'https://ysu.tungchiahui.cn/',
+    'https://ysu.tungchiahui.cn/images/ysu-logo-800.jpg',
     'friendCompetitionTag',
   ],
   [

@@ -150,8 +150,15 @@ describe('Phase 18 More and music compatibility', () => {
     cv.unmount()
 
     const friend = render(await FriendInformationPage({ locale: 'zh-cn' }))
-    expect(screen.getAllByRole('link')).toHaveLength(8)
-    expect(screen.getByRole('link', { name: /Vinci机器人队/ })).toBeVisible()
+    expect(screen.getAllByRole('link')).toHaveLength(9)
+    expect(screen.getByRole('link', { name: /Vinci机器人队.*山东理工大学/ })).toHaveAttribute(
+      'href',
+      'https://vinci.sdut.edu.cn/',
+    )
+    expect(screen.getByRole('link', { name: /燕鹰战队.*燕山大学/ })).toHaveAttribute(
+      'href',
+      'https://ysu.tungchiahui.cn/',
+    )
     friend.unmount()
 
     render(await LogoInformationPage({ context }))
