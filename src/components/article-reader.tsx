@@ -8,6 +8,7 @@ import type { MarkdownHeading } from '@/web/markdown'
 
 import { ContentLink } from './content-link'
 import { ReaderNavigationPanel } from './reader-navigation-panel'
+import { type ReadingDocument, useReadingBookmark } from './reading-tools'
 import { useReaderNavigation } from './use-reader-navigation'
 
 type NavigationItem = Readonly<{
@@ -23,6 +24,8 @@ type ReaderLabels = Readonly<{
   codeCopied: string
   copyCode: string
   documentNavigation: string
+  jumpChapter?: string
+  noChapter?: string
   imagePreview: string
   tableOfContents: string
 }>
@@ -77,17 +80,39 @@ function Toc({
 const DocumentNavigation = memo(function DocumentNavigation({
   items,
   label,
+  filter,
   onNavigate,
 }: Readonly<{
   items: readonly NavigationItem[]
   label: string
+  filter: Pick<ReaderLabels, 'jumpChapter' | 'noChapter'>
   onNavigate?: () => void
 }>) {
+  const [term, setTerm] = useState('')
+  const keyword = term.trim().toLowerCase()
+  const visible = keyword
+    ? items.filter((item) => `${item.chapter ?? ''} ${item.title}`.toLowerCase().includes(keyword))
+    : items
   return (
     <nav aria-label={label} data-wiki-document-navigation>
       <h2 className="font-semibold">{label}</h2>
+      {items.length > 12 && filter.jumpChapter ? (
+        <input
+          type="search"
+          className="mt-3 w-full rounded-lg border bg-background px-3 py-2 text-sm"
+          aria-label={filter.jumpChapter}
+          placeholder={filter.jumpChapter}
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+        />
+      ) : null}
+      {visible.length === 0 ? (
+        <p role="status" className="mt-3 text-muted-foreground text-sm">
+          {filter.noChapter}
+        </p>
+      ) : null}
       <ol className="mt-3 grid gap-1 text-sm">
-        {items.map((item) => (
+        {visible.map((item) => (
           <li
             key={item.href}
             style={{ paddingInlineStart: `${Math.min(item.depth, 4) * 0.75}rem` }}
@@ -112,10 +137,12 @@ const DocumentNavigation = memo(function DocumentNavigation({
 
 export function ArticleReader({
   documentNavigation,
+  reading,
   headings,
   html,
   labels,
 }: Readonly<{
+  reading?: ReadingDocument
   documentNavigation: readonly NavigationItem[]
   headings: readonly MarkdownHeading[]
   html: string
@@ -128,6 +155,7 @@ export function ArticleReader({
   const [image, setImage] = useState<Readonly<{ alt: string; src: string }> | undefined>()
   const hasToc = headings.length > 1
   const activeId = useReaderNavigation(readerRef, contentRef, headings, html)
+  useReadingBookmark(reading, activeId)
   const currentDocument = documentNavigation.find((item) => item.current)?.href
   // Highlight/drawer updates must retain the enhanced DOM and its heading/image references.
   const markup = useMemo(() => ({ __html: html }), [html])
@@ -269,7 +297,11 @@ export function ArticleReader({
             className="article-reader-sidebar hidden xl:block"
             selectedKey={currentDocument}
           >
-            <DocumentNavigation items={documentNavigation} label={labels.documentNavigation} />
+            <DocumentNavigation
+              filter={labels}
+              items={documentNavigation}
+              label={labels.documentNavigation}
+            />
           </ReaderNavigationPanel>
         ) : null}
         <div
@@ -312,6 +344,7 @@ export function ArticleReader({
             </button>
             {drawer === 'document' ? (
               <DocumentNavigation
+                filter={labels}
                 items={documentNavigation}
                 label={labels.documentNavigation}
                 onNavigate={() => setDrawer(undefined)}

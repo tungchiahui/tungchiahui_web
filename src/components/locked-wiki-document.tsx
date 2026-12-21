@@ -1,5 +1,6 @@
 import { ContentLink } from '@/components/content-link'
 import { LockedArticleMark } from '@/components/locked-article-titles'
+import { ListCounts } from '@/components/traffic-metrics'
 import { localizeContentText } from '@/i18n/content'
 import type { LockedArticleIndexEntry, PublicDocumentSummary } from '@/server/public-content'
 import {
@@ -50,9 +51,12 @@ export function LockedWikiDocument({
     const name = shortTitle(entry.title)
     if ('routePath' in entry)
       return (
-        <ContentLink href={withLocalePrefix(entry.routePath, context)}>
+        <ContentLink data-reading-id={entry.id} href={withLocalePrefix(entry.routePath, context)}>
           <span className="wiki-chapter-number">{number}</span>
-          <span>{name}</span>
+          <span className="wiki-chapter-body">
+            <span>{name}</span>
+            <ListCounts id={entry.id} />
+          </span>
         </ContentLink>
       )
     return (
@@ -68,6 +72,7 @@ export function LockedWikiDocument({
   return (
     <details
       className="wiki-document-card"
+      id={entries[0]?.wikiGroup ? `wiki-${entries[0].wikiGroup}` : undefined}
       data-locked-article="wiki"
       data-wiki-document={variant === 'home' ? 'home' : undefined}
     >
@@ -80,6 +85,7 @@ export function LockedWikiDocument({
           <span className="wiki-document-meta">
             {date ? <time dateTime={date}>{date}</time> : null}
             <span>{labels.chapterCount(chapters.length)}</span>
+            <ListCounts />
           </span>
         </span>
         <span className="wiki-document-toggle" aria-hidden="true">

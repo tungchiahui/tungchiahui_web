@@ -51,6 +51,18 @@ describe('Phase 18 Blog/Wiki compatibility', () => {
       sourcePath: 'content/posts/2026-02-09-Post.md',
     })
     expect(documentDate(blog)).toBe('2026-02-09')
+    expect(
+      documentSummary({
+        ...blog,
+        rawMarkdown: '第 1 / 4 页｜约 1 分 20 秒，含约 40 秒视频\n\n核心结论：复现实验。',
+      }),
+    ).toBe('核心结论：复现实验。')
+    expect(
+      documentSummary({
+        ...blog,
+        rawFrontmatter: { description: '使用 **Mi Fitness（小米运动健康）**记录数据。' },
+      }),
+    ).toBe('使用 Mi Fitness（小米运动健康）记录数据。')
     expect(documentSummary(blog)).toBe('First useful paragraph with a link.')
   })
 

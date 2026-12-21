@@ -1,8 +1,13 @@
 import 'server-only'
 
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { unstable_cache } from 'next/cache'
 import { z } from 'zod'
+import { listCachedDocuments } from '@/server/cached-content'
+import { aggregateListTraffic, publicListMembers } from './list-traffic'
+import { readMetricPages } from './metric-pages'
 import { type PublicOverview, publicMetricRowSchema, publicOverviewSchema } from './public-overview'
+import type { ListTrafficQuery } from './public-traffic'
 import { publicTrafficQuerySchema, publicTrafficResponseSchema } from './public-traffic'
 import { publicUmamiConfig } from './umami-config'
 
@@ -26,7 +31,7 @@ const statsSchema = z.object({
   visits: statisticValueSchema,
 })
 
-const readMetricRows = unstable_cache(
+const readCompressedMetrics = unstable_cache(
   async () => {
     const shareResponse = await fetch(
       `${publicUmamiConfig.origin}/api/share/${publicUmamiConfig.shareId}`,
@@ -45,19 +50,47 @@ const readMetricRows = unstable_cache(
     metricsUrl.searchParams.set('type', 'path')
     metricsUrl.searchParams.set('startAt', String(legacyMeasurementStart))
     metricsUrl.searchParams.set('endAt', String(Date.now()))
-    metricsUrl.searchParams.set('limit', '5000')
-    const metricsResponse = await fetch(metricsUrl, {
-      cache: 'no-store',
-      headers: { 'x-umami-share-token': share.token },
-      signal: AbortSignal.timeout(8_000),
+    const signal = AbortSignal.timeout(12_000)
+    const rows = await readMetricPages(async (offset, limit) => {
+      metricsUrl.searchParams.set('limit', String(limit))
+      metricsUrl.searchParams.set('offset', String(offset))
+      const response = await fetch(metricsUrl, {
+        cache: 'no-store',
+        headers: { 'x-umami-share-token': share.token },
+        signal,
+      })
+      if (!response.ok)
+        throw new Error(`Public analytics metrics lookup failed: ${response.status}`)
+      return response.json()
     })
-    if (!metricsResponse.ok)
-      throw new Error(`Public analytics metrics lookup failed: ${metricsResponse.status}`)
-    return z.array(publicMetricRowSchema).parse(await metricsResponse.json())
+    // Keep a paged snapshot within Next's per-entry cache budget.
+    return gzipSync(JSON.stringify(rows)).toString('base64')
   },
-  ['legacy-public-path-metrics'],
+  ['public-path-metrics-gzip-v2'],
   { revalidate: 60 },
 )
+
+async function loadMetricRows() {
+  const encoded = await readCompressedMetrics()
+  return z
+    .array(publicMetricRowSchema)
+    .parse(JSON.parse(gunzipSync(Buffer.from(encoded, 'base64')).toString()))
+}
+
+// Concurrent visible cards share the same cold read, including the upstream share lookup.
+let pending: ReturnType<typeof loadMetricRows> | undefined
+function readMetricRows() {
+  pending ??= loadMetricRows().finally(() => {
+    pending = undefined
+  })
+  return pending
+}
+
+export async function readListTraffic(query: ListTrafficQuery) {
+  const documents = await listCachedDocuments('wiki' in query ? 'wiki' : 'blog', 'zh-cn')
+  const members = publicListMembers(query, documents)
+  return aggregateListTraffic(members, members.length ? await readMetricRows() : [])
+}
 
 const overviewMetricTypes = [
   'path',
@@ -150,9 +183,9 @@ export function readPublicOverview() {
 }
 
 export async function readPublicTraffic(pathInputs: unknown) {
-  const paths = publicTrafficQuerySchema.parse(pathInputs)
+  const paths = new Set(publicTrafficQuerySchema.parse(pathInputs))
   const rows = await readMetricRows()
-  const selected = rows.filter((row) => paths.includes(row.name))
+  const selected = rows.filter((row) => paths.has(row.name))
   const pageviews = Math.round(selected.reduce((total, row) => total + row.pageviews, 0))
   const visits = Math.round(selected.reduce((total, row) => total + row.visits, 0))
   const bounces = selected.reduce((total, row) => total + row.bounces, 0)

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   ArrowRight,
   BookOpen,
@@ -18,6 +17,7 @@ import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
+import { wikiTrafficKey } from '@/analytics/list-traffic'
 import { ArticleReader } from '@/components/article-reader'
 import { BlogIndex, LockedBlogEntry } from '@/components/blog-index'
 import { BookmarkWorkspace } from '@/components/bookmark-workspace'
@@ -29,9 +29,10 @@ import { MusicManagement } from '@/components/music-management'
 import { MusicPage } from '@/components/music-page'
 import { TechTracker } from '@/components/personal/tech-tracker'
 import { WeightTracker } from '@/components/personal/weight-tracker'
+import { ReadingTools } from '@/components/reading-tools'
 import { SiteShell } from '@/components/site-shell'
 import { StatsDashboard } from '@/components/stats-dashboard'
-import { TrafficMetrics } from '@/components/traffic-metrics'
+import { ListCounts, ListTraffic, TrafficMetrics } from '@/components/traffic-metrics'
 import { techFootprintPayloadSchema } from '@/control-plane/contracts'
 import { contentTypeSchema } from '@/domain/persistence'
 import { localizeContentText } from '@/i18n/content'
@@ -140,7 +141,7 @@ function WikiDocumentCard({
   group,
   labels,
   searchMatch,
-  trafficLabels,
+  fullOutline,
   variant = 'index',
 }: Readonly<{
   context: PublicRouteContext
@@ -148,17 +149,24 @@ function WikiDocumentCard({
   group: WikiDocumentGroup
   labels: Readonly<{ chapterCount: string; collapse: string; expand: string; overview: string }>
   searchMatch?: ((document: PublicDocumentSummary) => ContentSearchMatch | undefined) | undefined
-  trafficLabels: TrafficLabels
+  fullOutline?: string
   variant?: 'home' | 'index'
 }>) {
-  const documents = [
-    ...(group.index ? [group.index] : []),
-    ...group.chapters.map((entry) => entry.document),
-  ]
   const primary = group.index ?? group.chapters[0]?.document
   const date = primary ? documentDate(primary) : undefined
+  const matches = defaultOpen ? searchMatch : undefined
+  const chapters = matches
+    ? group.chapters.filter((entry) => matches(entry.document))
+    : group.chapters
+  const index = group.index && (!matches || matches(group.index)) ? group.index : undefined
+  const anchor = `wiki-${wikiTrafficKey(group.key)}`
   return (
-    <details className="wiki-document-card" data-wiki-document={variant} open={defaultOpen}>
+    <details
+      id={anchor}
+      className="wiki-document-card"
+      data-wiki-document={variant}
+      open={defaultOpen}
+    >
       <summary>
         <span className="wiki-document-summary">
           <strong title={localizeContentText(group.title, context.locale)}>
@@ -167,10 +175,7 @@ function WikiDocumentCard({
           <span className="wiki-document-meta">
             {date ? <time>{date}</time> : null}
             <span>{labels.chapterCount}</span>
-            <TrafficMetrics
-              labels={trafficLabels}
-              paths={documents.flatMap((document) => trafficPaths(document.routePath))}
-            />
+            <ListCounts />
           </span>
         </span>
         <span className="wiki-document-toggle" aria-hidden="true">
@@ -179,28 +184,39 @@ function WikiDocumentCard({
         </span>
       </summary>
       <ol className="wiki-document-chapters">
-        {group.index ? (
+        {index ? (
           <li>
-            <ContentLink href={withLocalePrefix(group.index.routePath, context)}>
+            <ContentLink
+              data-reading-id={index.id}
+              href={withLocalePrefix(index.routePath, context)}
+            >
               <span className="wiki-chapter-number">⌂</span>
-              <span>{labels.overview}</span>
+              <span className="wiki-chapter-body">
+                <span>{labels.overview}</span>
+                <ListCounts id={index.id} />
+              </span>
             </ContentLink>
-            {searchMatch?.(group.index) ? (
+            {searchMatch?.(index) ? (
               <p>
-                <strong>{searchMatch(group.index)?.label}</strong> ·{' '}
-                {searchMatch(group.index)?.snippet}
+                <strong>{searchMatch(index)?.label}</strong> · {searchMatch(index)?.snippet}
               </p>
             ) : null}
           </li>
         ) : null}
-        {group.chapters.map((entry) => (
+        {chapters.map((entry) => (
           <li
             key={entry.document.id}
             style={{ paddingInlineStart: `${Math.min(entry.chapterDepth, 4) * 0.9}rem` }}
           >
-            <ContentLink href={withLocalePrefix(entry.document.routePath, context)}>
+            <ContentLink
+              data-reading-id={entry.document.id}
+              href={withLocalePrefix(entry.document.routePath, context)}
+            >
               <span className="wiki-chapter-number">{entry.chapter}</span>
-              <span>{localizeContentText(entry.document.title, context.locale)}</span>
+              <span className="wiki-chapter-body">
+                <span>{localizeContentText(entry.document.title, context.locale)}</span>
+                <ListCounts id={entry.document.id} />
+              </span>
             </ContentLink>
             {searchMatch?.(entry.document) ? (
               <p>
@@ -211,6 +227,14 @@ function WikiDocumentCard({
           </li>
         ))}
       </ol>
+      {defaultOpen && fullOutline ? (
+        <Link
+          className="mx-5 mb-4 inline-block text-primary text-sm"
+          href={`${withLocalePrefix('/wiki', context)}#${anchor}`}
+        >
+          {fullOutline}
+        </Link>
+      ) : null}
     </details>
   )
 }
@@ -220,12 +244,22 @@ const homeRecentLimit = 5
 function wikiGroupsForList(
   groups: readonly WikiDocumentGroup[],
   lockedEntries: readonly LockedArticleIndexEntry[],
+  publicDocuments: readonly PublicDocumentSummary[],
+  labels: TrafficLabels,
 ) {
+  const publicKeys = new Set(publicDocuments.map(wikiDocumentKey))
+  const publicGroups = new Set([...publicKeys].map(wikiTrafficKey))
   return {
+    withTraffic: (key: string | null, card: ReactNode) =>
+      key && publicGroups.has(key) ? (
+        <ListTraffic key={key} labels={labels} query={{ wiki: key }}>
+          {card}
+        </ListTraffic>
+      ) : (
+        card
+      ),
     lockedGroups: Map.groupBy(lockedEntries, (entry) => entry.wikiGroup),
-    linkedPublicGroups: new Map(
-      groups.map((group) => [createHash('sha256').update(group.key).digest('hex'), group]),
-    ),
+    linkedPublicGroups: new Map(groups.map((group) => [wikiTrafficKey(group.key), group])),
   }
 }
 
@@ -253,16 +287,17 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
     ? [...publicBlogs, ...privateBlogs].sort(compareDocumentDates)
     : publicBlogs
   const wikiGroups = groupWikiDocuments([...publicWikis, ...(privateWikis ?? [])])
-  const { lockedGroups, linkedPublicGroups } = wikiGroupsForList(
+  const { lockedGroups, linkedPublicGroups, withTraffic } = wikiGroupsForList(
     privateWikis ? wikiGroups.toSorted(compareWikiGroupDates) : wikiGroups,
     lockedWikis,
+    publicWikis,
+    makeTrafficLabels(t),
   )
   const pinnedWikiGroups = [...lockedGroups].slice(0, homeRecentLimit)
   const recentWikiGroups = [...linkedPublicGroups]
     .filter(([key]) => !lockedGroups.has(key))
     .slice(0, homeRecentLimit)
   const hint = t('privateArticleLogin')
-  const trafficLabels = makeTrafficLabels(t)
   const actions = [
     { href: '/blog', icon: Newspaper, label: t('homepageActionBlog'), variant: 'blog' },
     { href: '/wiki', icon: BookOpen, label: t('homepageActionWiki'), variant: 'wiki' },
@@ -410,37 +445,42 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
           </div>
           {recentWikiGroups.length || pinnedWikiGroups.length ? (
             <div className="home-latest-items">
-              {pinnedWikiGroups.map(([key, entries]) => (
-                <LockedWikiDocument
-                  context={context}
-                  entries={entries}
-                  key={key}
-                  labels={{
-                    hint,
-                    expand: t('wikiExpand'),
-                    collapse: t('wikiCollapse'),
-                    overview: t('wikiOverview'),
-                    chapterCount: (count) => t('chapterCount', { count }),
-                  }}
-                  publicGroup={key === null ? undefined : linkedPublicGroups.get(key)}
-                  variant="home"
-                />
-              ))}
-              {recentWikiGroups.map(([, group]) => (
-                <WikiDocumentCard
-                  context={context}
-                  group={group}
-                  key={group.key}
-                  labels={{
-                    chapterCount: t('chapterCount', { count: group.chapters.length }),
-                    collapse: t('wikiCollapse'),
-                    expand: t('wikiExpand'),
-                    overview: t('wikiOverview'),
-                  }}
-                  trafficLabels={trafficLabels}
-                  variant="home"
-                />
-              ))}
+              {pinnedWikiGroups.map(([key, entries]) =>
+                withTraffic(
+                  key,
+                  <LockedWikiDocument
+                    context={context}
+                    entries={entries}
+                    key={key}
+                    labels={{
+                      hint,
+                      expand: t('wikiExpand'),
+                      collapse: t('wikiCollapse'),
+                      overview: t('wikiOverview'),
+                      chapterCount: (count) => t('chapterCount', { count }),
+                    }}
+                    publicGroup={key === null ? undefined : linkedPublicGroups.get(key)}
+                    variant="home"
+                  />,
+                ),
+              )}
+              {recentWikiGroups.map(([key, group]) =>
+                withTraffic(
+                  key,
+                  <WikiDocumentCard
+                    context={context}
+                    group={group}
+                    key={group.key}
+                    labels={{
+                      chapterCount: t('chapterCount', { count: group.chapters.length }),
+                      collapse: t('wikiCollapse'),
+                      expand: t('wikiExpand'),
+                      overview: t('wikiOverview'),
+                    }}
+                    variant="home"
+                  />,
+                ),
+              )}
             </div>
           ) : (
             <p className="rounded-xl border p-5 text-muted-foreground">{t('emptyContent')}</p>
@@ -513,7 +553,12 @@ async function ContentList({
     )
     const groups =
       privateDocuments && !query ? wikiGroups.toSorted(compareWikiGroupDates) : wikiGroups
-    const { lockedGroups, linkedPublicGroups } = wikiGroupsForList(groups, lockedEntries)
+    const { lockedGroups, linkedPublicGroups, withTraffic } = wikiGroupsForList(
+      groups,
+      lockedEntries,
+      publicDocuments,
+      trafficLabels,
+    )
     const lockedLabels = {
       hint: t('privateArticleLogin'),
       expand: t('wikiExpand'),
@@ -539,34 +584,53 @@ async function ContentList({
           label={t('filterWiki')}
           submitLabel={t('searchSubmit')}
         />
+        <ReadingTools type="wiki" locale={context.locale} searching={Boolean(query)} />
+        {query && documents.length > 0 ? (
+          <div className="mt-4 flex justify-between gap-2 text-sm">
+            <span>
+              {documents.length === 50
+                ? t('firstSearchResults', { count: documents.length })
+                : t('searchResultCount', { count: documents.length })}
+            </span>
+            <Link className="text-primary" href={withLocalePrefix('/wiki', context)}>
+              {t('blogIndex.clear')}
+            </Link>
+          </div>
+        ) : null}
         <div className="wiki-document-list">
-          {[...lockedGroups].map(([key, entries]) => (
-            <LockedWikiDocument
-              key={key}
-              context={context}
-              entries={entries}
-              publicGroup={key === null ? undefined : linkedPublicGroups.get(key)}
-              labels={lockedLabels}
-            />
-          ))}
+          {[...lockedGroups].map(([key, entries]) =>
+            withTraffic(
+              key,
+              <LockedWikiDocument
+                key={key}
+                context={context}
+                entries={entries}
+                publicGroup={key === null ? undefined : linkedPublicGroups.get(key)}
+                labels={lockedLabels}
+              />,
+            ),
+          )}
           {[...linkedPublicGroups]
             .filter(([key]) => !lockedGroups.has(key))
-            .map(([, group]) => (
-              <WikiDocumentCard
-                context={context}
-                defaultOpen={Boolean(query)}
-                group={group}
-                key={group.key}
-                labels={{
-                  chapterCount: t('chapterCount', { count: group.chapters.length }),
-                  collapse: t('wikiCollapse'),
-                  expand: t('wikiExpand'),
-                  overview: t('wikiOverview'),
-                }}
-                searchMatch={searchMatch}
-                trafficLabels={trafficLabels}
-              />
-            ))}
+            .map(([key, group]) =>
+              withTraffic(
+                key,
+                <WikiDocumentCard
+                  context={context}
+                  defaultOpen={Boolean(query)}
+                  group={group}
+                  key={group.key}
+                  labels={{
+                    chapterCount: t('chapterCount', { count: group.chapters.length }),
+                    collapse: t('wikiCollapse'),
+                    expand: t('wikiExpand'),
+                    overview: t('wikiOverview'),
+                  }}
+                  searchMatch={searchMatch}
+                  fullOutline={t('fullOutline')}
+                />,
+              ),
+            )}
           {groups.length === 0 && lockedEntries.length === 0 ? (
             <p className="rounded-xl border p-5 text-muted-foreground">{t('searchEmpty')}</p>
           ) : null}
@@ -849,13 +913,18 @@ async function ArticlePage({
                 : t('contentStateFallback')}
           </p>
         )}
-        <TrafficMetrics
-          labels={trafficLabels}
-          paths={trafficPaths(document.routePath)}
-          variant="detail"
-        />
+        {publicDocument ? (
+          <TrafficMetrics
+            labels={trafficLabels}
+            paths={trafficPaths(document.routePath)}
+            variant="detail"
+          />
+        ) : null}
       </header>
       <ArticleReader
+        {...(publicDocument && document.contentType !== 'project'
+          ? { reading: { id: document.id, type: document.contentType, locale: context.locale } }
+          : {})}
         documentNavigation={wikiNavigation}
         headings={rendered.headings}
         html={rendered.html}
@@ -864,6 +933,8 @@ async function ArticlePage({
           codeCopied: t('codeCopied'),
           copyCode: t('copyCode'),
           documentNavigation: t('documentNavigation'),
+          jumpChapter: t('jumpChapter'),
+          noChapter: t('noChapter'),
           imagePreview: t('imagePreview'),
           tableOfContents: t('tableOfContents'),
         }}
