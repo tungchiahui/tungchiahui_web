@@ -1,22 +1,30 @@
-import { publicTrafficQuerySchema } from '@/analytics/public-traffic'
-import { readPublicTraffic } from '@/analytics/umami-public'
+import { z } from 'zod'
+import { listTrafficQuerySchema, publicTrafficQuerySchema } from '@/analytics/public-traffic'
+import { readListTraffic, readPublicTraffic } from '@/analytics/umami-public'
 import { safeErrorAttributes } from '@/observability/telemetry'
 
 export const dynamic = 'force-dynamic'
 
+const querySchema = z.union([
+  listTrafficQuerySchema,
+  z.strictObject({ paths: publicTrafficQuerySchema }),
+])
+
 export async function POST(request: Request) {
-  const body = await request.json().catch(() => undefined)
-  const paths = publicTrafficQuerySchema.safeParse(
-    typeof body === 'object' && body !== null && 'paths' in body ? body.paths : undefined,
-  )
-  if (!paths.success) {
+  const body: unknown = await request.json().catch(() => undefined)
+  const query = querySchema.safeParse(body)
+  if (!query.success) {
     return Response.json(
       { error: 'invalid_traffic_request' },
       { headers: { 'cache-control': 'no-store' }, status: 400 },
     )
   }
   try {
-    return Response.json(await readPublicTraffic(paths.data), {
+    const result =
+      'paths' in query.data
+        ? await readPublicTraffic(query.data.paths)
+        : await readListTraffic(query.data)
+    return Response.json(result, {
       headers: { 'cache-control': 'no-store' },
     })
   } catch (error: unknown) {

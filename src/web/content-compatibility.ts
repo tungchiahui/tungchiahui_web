@@ -175,11 +175,21 @@ export function compareDocumentDates(
   )
 }
 
+function cleanBlogSummary(value: string) {
+  return value
+    .replace(/\*\*([^*]+)\*\*/gu, '$1')
+    .replace(
+      /^(?:组会汇报[｜|]\s*)?第\s*\d+\s*\/\s*\d+\s*页(?:[｜|]\s*约\s*(?:\d+\s*分\s*)?(?:\d+\s*秒)?(?:，含约\s*\d+\s*秒视频)?)?/u,
+      '',
+    )
+    .trim()
+}
+
 export function documentSummary(document: PublicDocument | PublicDocumentSummary) {
   if (!('rawMarkdown' in document)) return document.summary
   const description = document.rawFrontmatter.description
   if (document.contentType !== 'project' && typeof description === 'string' && description.trim())
-    return description.trim()
+    return document.contentType === 'blog' ? cleanBlogSummary(description) : description.trim()
   const markdown = document.localizedMarkdown ?? document.rawMarkdown
   const tree = unified()
     .use(remarkParse)
@@ -193,11 +203,12 @@ export function documentSummary(document: PublicDocument | PublicDocumentSummary
       if (node.type === 'text' || node.type === 'inlineCode') parts.push(node.value)
       if (node.type === 'break') parts.push(' ')
     })
-    const text = parts
+    const paragraphText = parts
       .join('')
       .replace(/https?:\/\/\S+/gu, '')
       .replace(/\s+/gu, ' ')
       .trim()
+    const text = document.contentType === 'blog' ? cleanBlogSummary(paragraphText) : paragraphText
     if (text && /[\p{L}\p{N}]/u.test(text) && !/^[^\s:：]{1,12}[:：]$/u.test(text))
       paragraphs.push(text)
   })

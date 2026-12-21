@@ -1,8 +1,22 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 
-import { type PublicTrafficResponse, publicTrafficResponseSchema } from '@/analytics/public-traffic'
+import {
+  type ListTrafficQuery,
+  type ListTrafficResponse,
+  listTrafficResponseSchema,
+  type PublicTrafficResponse,
+  publicTrafficResponseSchema,
+} from '@/analytics/public-traffic'
 
 export function TrafficMetrics({
   labels,
@@ -19,49 +33,7 @@ export function TrafficMetrics({
   paths: readonly string[]
   variant?: 'compact' | 'detail'
 }>) {
-  const targetRef = useRef<HTMLElement | null>(null)
-  const pathsKey = JSON.stringify(paths)
-  const [metrics, setMetrics] = useState<PublicTrafficResponse | 'unavailable'>()
-  useEffect(() => {
-    const controller = new AbortController()
-    setMetrics(undefined)
-    const load = () =>
-      fetch('/api/traffic', {
-        body: `{"paths":${pathsKey}}`,
-        headers: { 'content-type': 'application/json' },
-        method: 'POST',
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) throw new Error('unavailable')
-          const metrics = publicTrafficResponseSchema.parse(await response.json())
-          if (!controller.signal.aborted) setMetrics(metrics)
-        })
-        .catch((error: unknown) => {
-          if (
-            !controller.signal.aborted &&
-            !(error instanceof DOMException && error.name === 'AbortError')
-          )
-            setMetrics('unavailable')
-        })
-    const target = targetRef.current
-    // Below-the-fold cards should not contend with article navigation.
-    const observer =
-      target && typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver((entries) => {
-            if (entries.some((entry) => entry.isIntersecting)) {
-              observer?.disconnect()
-              void load()
-            }
-          })
-        : undefined
-    if (observer && target) observer.observe(target)
-    else void load()
-    return () => {
-      observer?.disconnect()
-      controller.abort()
-    }
-  }, [pathsKey])
+  const { targetRef, metrics } = useTraffic(JSON.stringify({ paths }), publicTrafficResponseSchema)
   const Container = variant === 'detail' ? 'div' : 'span'
   return (
     <Container
@@ -119,5 +91,118 @@ function renderMetrics(
         </dd>
       </div>
     </dl>
+  )
+}
+
+function useTraffic<T>(body: string, schema: { parse: (input: unknown) => T }) {
+  const targetRef = useRef<HTMLElement | null>(null)
+  const [metrics, setMetrics] = useState<T | 'unavailable'>()
+  useEffect(() => {
+    const controller = new AbortController()
+    setMetrics(undefined)
+    const load = () =>
+      fetch('/api/traffic', {
+        body,
+        headers: { 'content-type': 'application/json' },
+        method: 'POST',
+        signal: controller.signal,
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error('unavailable')
+          const metrics = schema.parse(await response.json())
+          if (!controller.signal.aborted) setMetrics(metrics)
+        })
+        .catch((error: unknown) => {
+          if (
+            !controller.signal.aborted &&
+            !(error instanceof DOMException && error.name === 'AbortError')
+          )
+            setMetrics('unavailable')
+        })
+    const target = targetRef.current
+    // Below-the-fold cards should not contend with article navigation.
+    const observer =
+      target && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+              observer?.disconnect()
+              void load()
+            }
+          })
+        : undefined
+    if (observer && target) observer.observe(target)
+    else
+      queueMicrotask(() => {
+        if (!controller.signal.aborted) void load()
+      })
+    return () => {
+      observer?.disconnect()
+      controller.abort()
+    }
+  }, [body, schema])
+
+  return { targetRef, metrics }
+}
+
+type ListTrafficContext = {
+  labels: Parameters<typeof TrafficMetrics>[0]['labels']
+  targetRef: RefObject<HTMLElement | null>
+  metrics: ListTrafficResponse | 'unavailable' | undefined
+}
+const ListContext = createContext<ListTrafficContext | null>(null)
+
+export function ListTraffic({
+  children,
+  query,
+  labels,
+}: Readonly<{
+  children: ReactNode
+  query: ListTrafficQuery
+  labels: ListTrafficContext['labels']
+}>) {
+  const { targetRef, metrics } = useTraffic(JSON.stringify(query), listTrafficResponseSchema)
+  return (
+    <ListContext.Provider value={{ labels, targetRef, metrics }}>
+      {'blog' in query && metrics === 'unavailable' ? (
+        <p className="mt-3 text-muted-foreground text-xs">{labels.unavailable}</p>
+      ) : null}
+      {'blog' in query ? (
+        <ol
+          className="blog-journal-grid"
+          ref={(element) => {
+            targetRef.current = element
+          }}
+        >
+          {children}
+        </ol>
+      ) : (
+        children
+      )}
+    </ListContext.Provider>
+  )
+}
+
+// Only the summary observes visibility. Each chapter consumes the same result.
+export function ListCounts({ id }: { id?: string }) {
+  const context = useContext(ListContext)
+  if (!context) return null
+  const { metrics, labels, targetRef } = context
+  const counts =
+    metrics && metrics !== 'unavailable' ? (id ? metrics.entries[id] : metrics.total) : undefined
+  if (id && !counts) return null
+  return (
+    <span
+      ref={id ? undefined : targetRef}
+      className="inline-block min-h-4 min-w-px text-muted-foreground text-xs tabular-nums"
+      data-traffic-slot
+    >
+      {metrics === 'unavailable' ? (
+        labels.unavailable
+      ) : counts && (counts.pageviews || counts.visits) ? (
+        <>
+          {labels.pageviews}: {counts.pageviews} · {labels.visits}: {counts.visits}
+        </>
+      ) : null}
+    </span>
   )
 }
