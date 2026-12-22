@@ -104,7 +104,14 @@ export async function BlogIndex({
         </div>
       ) : null}
       {documents.length > 0 || lockedEntries.length > 0 ? (
-        <ListTraffic labels={trafficLabels} query={{ blog: true }}>
+        <ListTraffic
+          labels={trafficLabels}
+          query={
+            documents.some((doc) => doc.rawFrontmatter.visibility === 'private')
+              ? { blog: true, includePrivate: true }
+              : { blog: true }
+          }
+        >
           {lockedEntries.map((entry) => (
             <LockedBlogEntry
               context={context}

@@ -608,60 +608,22 @@ export class ContentIngestionRepository {
       )
       const desiredAliasPaths = new Set<string>()
       for (const alias of legacyContentAliases) {
-        const planned = plan.find((item) => item.incoming.routePath === alias.canonicalRoute)
-        if (!planned) continue
-        desiredAliasPaths.add(alias.aliasPath)
         const documentId = documentIdsByRoute.get(alias.canonicalRoute)
-        if (!documentId) {
-          const inserted = (
-            await transaction
-              .select({ id: documents.id })
-              .from(documents)
-              .where(
-                and(eq(documents.routePath, alias.canonicalRoute), eq(documents.isDeleted, false)),
-              )
-              .limit(1)
-          )[0]
-          if (!inserted)
-            throw new Error(`Approved alias target is missing: ${alias.canonicalRoute}`)
-          const existingAlias = existingAliasesByPath.get(alias.aliasPath)
-          if (
-            existingAlias?.documentId !== inserted.id ||
-            existingAlias.approvalReference !== legacyAliasApprovalReference
-          ) {
-            await transaction
-              .insert(contentAliases)
-              .values({
-                aliasPath: alias.aliasPath,
-                approvalReference: legacyAliasApprovalReference,
-                documentId: inserted.id,
-              })
-              .onConflictDoUpdate({
-                target: contentAliases.aliasPath,
-                set: {
-                  approvalReference: legacyAliasApprovalReference,
-                  documentId: inserted.id,
-                },
-              })
-          }
-        } else {
-          const existingAlias = existingAliasesByPath.get(alias.aliasPath)
-          if (
-            existingAlias?.documentId !== documentId ||
-            existingAlias.approvalReference !== legacyAliasApprovalReference
-          ) {
-            await transaction
-              .insert(contentAliases)
-              .values({
-                aliasPath: alias.aliasPath,
-                approvalReference: legacyAliasApprovalReference,
-                documentId,
-              })
-              .onConflictDoUpdate({
-                target: contentAliases.aliasPath,
-                set: { approvalReference: legacyAliasApprovalReference, documentId },
-              })
-          }
+        if (!documentId) continue
+        desiredAliasPaths.add(alias.aliasPath)
+        const approvalReference = legacyAliasApprovalReference(alias.aliasPath)
+        const existingAlias = existingAliasesByPath.get(alias.aliasPath)
+        if (
+          existingAlias?.documentId !== documentId ||
+          existingAlias.approvalReference !== approvalReference
+        ) {
+          await transaction
+            .insert(contentAliases)
+            .values({ aliasPath: alias.aliasPath, approvalReference, documentId })
+            .onConflictDoUpdate({
+              target: contentAliases.aliasPath,
+              set: { approvalReference, documentId },
+            })
         }
       }
       const staleAliasPaths = existingAliases

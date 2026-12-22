@@ -25,7 +25,7 @@ export async function POST(request: Request) {
         ? await readPublicTraffic(query.data.paths)
         : await readListTraffic(query.data)
     return Response.json(result, {
-      headers: { 'cache-control': 'no-store' },
+      headers: { 'cache-control': 'private, no-store', vary: 'Cookie' },
     })
   } catch (error: unknown) {
     console.error(

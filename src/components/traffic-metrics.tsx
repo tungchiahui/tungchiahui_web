@@ -155,7 +155,9 @@ export function ListTraffic({
   children,
   query,
   labels,
+  home = false,
 }: Readonly<{
+  home?: boolean
   children: ReactNode
   query: ListTrafficQuery
   labels: ListTrafficContext['labels']
@@ -168,7 +170,7 @@ export function ListTraffic({
       ) : null}
       {'blog' in query ? (
         <ol
-          className="blog-journal-grid"
+          className={home ? 'home-latest-items' : 'blog-journal-grid'}
           ref={(element) => {
             targetRef.current = element
           }}

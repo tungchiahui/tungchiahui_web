@@ -57,7 +57,7 @@ export type SiteCommand =
       reason: string
       wait: boolean
     }>
-  | Readonly<{ kind: 'content-sync'; sourceCommit: string }>
+  | Readonly<{ kind: 'content-sync'; sourceCommit: string; refreshAliases: boolean }>
   | Readonly<{ kind: 'dev-reset' }>
   | Readonly<{ kind: 'dev-start' }>
   | Readonly<{ kind: 'dev-stop' }>
@@ -503,9 +503,14 @@ export function parseSiteCommand(arguments_: readonly string[]): SiteCommand {
     })
   }
 
-  if (arguments_[0] === 'content' && arguments_[1] === 'sync' && arguments_.length === 3) {
+  if (
+    arguments_[0] === 'content' &&
+    arguments_[1] === 'sync' &&
+    (arguments_.length === 3 || (arguments_.length === 4 && arguments_[3] === '--refresh-aliases'))
+  ) {
     return Object.freeze({
       kind: 'content-sync',
+      refreshAliases: arguments_[3] === '--refresh-aliases',
       sourceCommit: z
         .string()
         .regex(/^[a-f0-9]{40}$/)

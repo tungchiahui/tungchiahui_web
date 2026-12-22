@@ -111,7 +111,7 @@ function assertSafeExplicitBlogRoute(routePath: string) {
   return routePath
 }
 
-function blogRoute(sourcePath: string, explicitPath: string | undefined) {
+export function blogRoute(sourcePath: string, explicitPath: string | undefined) {
   if (explicitPath !== undefined) {
     const routePath = explicitPath.startsWith('/blog/')
       ? explicitPath
@@ -124,7 +124,7 @@ function blogRoute(sourcePath: string, explicitPath: string | undefined) {
   return `/blog/${slug}`
 }
 
-function wikiRoute(sourcePath: string) {
+export function wikiRoute(sourcePath: string) {
   const relativePath = sourcePath.slice('content/wiki/'.length, -'.md'.length)
   const segments = relativePath.split('/')
   if (segments.at(-1) === 'index') {
