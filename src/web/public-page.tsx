@@ -91,13 +91,11 @@ function CardLink({
   document,
   searchMatch,
   showSummary = false,
-  trafficLabels,
 }: Readonly<{
   context: PublicRouteContext
   document: PublicDocumentSummary
   searchMatch?: Readonly<{ label: string; snippet: string }> | undefined
   showSummary?: boolean
-  trafficLabels?: TrafficLabels
 }>) {
   const summary = searchMatch?.snippet ?? (showSummary ? documentSummary(document) : undefined)
   return (
@@ -123,11 +121,7 @@ function CardLink({
             {localizeContentText(summary, context.locale)}
           </p>
         ) : null}
-        {trafficLabels ? (
-          <span className="mt-3 block">
-            <TrafficMetrics labels={trafficLabels} paths={trafficPaths(document.routePath)} />
-          </span>
-        ) : null}
+        <ListCounts id={document.id} />
       </ContentLink>
     </li>
   )
@@ -244,22 +238,28 @@ const homeRecentLimit = 5
 function wikiGroupsForList(
   groups: readonly WikiDocumentGroup[],
   lockedEntries: readonly LockedArticleIndexEntry[],
-  publicDocuments: readonly PublicDocumentSummary[],
+  privateDocuments: readonly PublicDocumentSummary[] | undefined,
   labels: TrafficLabels,
 ) {
-  const publicKeys = new Set(publicDocuments.map(wikiDocumentKey))
-  const publicGroups = new Set([...publicKeys].map(wikiTrafficKey))
+  const readableGroups = new Map(groups.map((group) => [wikiTrafficKey(group.key), group]))
+  const restrictedGroups = new Set(
+    privateDocuments?.map((doc) => wikiTrafficKey(wikiDocumentKey(doc))),
+  )
   return {
     withTraffic: (key: string | null, card: ReactNode) =>
-      key && publicGroups.has(key) ? (
-        <ListTraffic key={key} labels={labels} query={{ wiki: key }}>
+      key && readableGroups.has(key) ? (
+        <ListTraffic
+          key={key}
+          labels={labels}
+          query={restrictedGroups.has(key) ? { wiki: key, includePrivate: true } : { wiki: key }}
+        >
           {card}
         </ListTraffic>
       ) : (
         card
       ),
     lockedGroups: Map.groupBy(lockedEntries, (entry) => entry.wikiGroup),
-    linkedPublicGroups: new Map(groups.map((group) => [wikiTrafficKey(group.key), group])),
+    linkedPublicGroups: readableGroups,
   }
 }
 
@@ -290,7 +290,7 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
   const { lockedGroups, linkedPublicGroups, withTraffic } = wikiGroupsForList(
     privateWikis ? wikiGroups.toSorted(compareWikiGroupDates) : wikiGroups,
     lockedWikis,
-    publicWikis,
+    privateWikis,
     makeTrafficLabels(t),
   )
   const pinnedWikiGroups = [...lockedGroups].slice(0, homeRecentLimit)
@@ -414,7 +414,11 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
             </Link>
           </div>
           {blogs.length || lockedBlogs.length ? (
-            <ul className="home-latest-items">
+            <ListTraffic
+              home
+              labels={makeTrafficLabels(t)}
+              query={privateBlogs?.length ? { blog: true, includePrivate: true } : { blog: true }}
+            >
               {lockedBlogs.slice(0, homeRecentLimit).map((entry) => (
                 <LockedBlogEntry
                   context={context}
@@ -427,7 +431,7 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
               {blogs.slice(0, homeRecentLimit).map((document) => (
                 <CardLink context={context} document={document} key={document.id} />
               ))}
-            </ul>
+            </ListTraffic>
           ) : (
             <p className="rounded-xl border p-5 text-muted-foreground">{t('emptyContent')}</p>
           )}
@@ -556,7 +560,7 @@ async function ContentList({
     const { lockedGroups, linkedPublicGroups, withTraffic } = wikiGroupsForList(
       groups,
       lockedEntries,
-      publicDocuments,
+      privateDocuments,
       trafficLabels,
     )
     const lockedLabels = {
@@ -913,13 +917,11 @@ async function ArticlePage({
                 : t('contentStateFallback')}
           </p>
         )}
-        {publicDocument ? (
-          <TrafficMetrics
-            labels={trafficLabels}
-            paths={trafficPaths(document.routePath)}
-            variant="detail"
-          />
-        ) : null}
+        <TrafficMetrics
+          labels={trafficLabels}
+          paths={trafficPaths(document.routePath)}
+          variant="detail"
+        />
       </header>
       <ArticleReader
         {...(publicDocument && document.contentType !== 'project'

@@ -2,6 +2,7 @@ import 'server-only'
 
 import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
+import { legacyContentAliases } from '../content/legacy-aliases'
 import type { ContentType } from '../domain/persistence'
 import type { AppLocale } from '../i18n/locales'
 import { contentTypeCacheTag, routeCacheTag } from '../web/cache-policy'
@@ -16,6 +17,11 @@ export const readContentVisibilityRevision = cache(() =>
 )
 
 export const readCachedDocument = cache(async (routePath: string, locale: AppLocale) => {
+  // An alias can be materialized or retargeted without a change to the article.
+  // Keep request memoization but never retain an alias hit or miss across syncs.
+  if (legacyContentAliases.some((alias) => alias.aliasPath === routePath)) {
+    return getPublicContentRepository().findByRoute(routePath, locale)
+  }
   const cached = await unstable_cache(
     () => getPublicContentRepository().findByRoute(routePath, locale),
     ['public-document', locale, routePath, await readContentVisibilityRevision()],

@@ -26,8 +26,11 @@ export const publicTrafficResponseSchema = z
 export type PublicTrafficResponse = Readonly<z.infer<typeof publicTrafficResponseSchema>>
 
 export const listTrafficQuerySchema = z.union([
-  z.strictObject({ wiki: z.string().regex(/^[a-f0-9]{64}$/u) }),
-  z.strictObject({ blog: z.literal(true) }),
+  z.strictObject({
+    includePrivate: z.literal(true).optional(),
+    wiki: z.string().regex(/^[a-f0-9]{64}$/u),
+  }),
+  z.strictObject({ includePrivate: z.literal(true).optional(), blog: z.literal(true) }),
 ])
 export type ListTrafficQuery = z.infer<typeof listTrafficQuerySchema>
 

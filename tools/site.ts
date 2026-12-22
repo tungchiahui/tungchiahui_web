@@ -84,7 +84,7 @@ Server lifecycle:
   migrate-server <inventory-hostname-or-alias> [--reason <text>]
 
 Automation:
-  content sync <40-char-source-commit>
+  content sync <40-char-source-commit> [--refresh-aliases]
 
 Recovery:
   backup --environment <local|test|production> --type <full|diff|incr> --reason <text>
@@ -186,7 +186,13 @@ async function main() {
     case 'check':
       return executePackageScript('site:check')
     case 'content-sync': {
-      console.log(JSON.stringify(await createContentSync(command.sourceCommit), null, 2))
+      console.log(
+        JSON.stringify(
+          await createContentSync(command.sourceCommit, command.refreshAliases),
+          null,
+          2,
+        ),
+      )
       return 0
     }
     case 'deployment-create': {

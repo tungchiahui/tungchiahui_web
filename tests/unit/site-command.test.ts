@@ -95,7 +95,14 @@ describe('site command boundary', () => {
     expect(parseSiteCommand(['content', 'sync', 'c'.repeat(40)])).toEqual({
       kind: 'content-sync',
       sourceCommit: 'c'.repeat(40),
+      refreshAliases: false,
     })
+    expect(parseSiteCommand(['content', 'sync', 'c'.repeat(40), '--refresh-aliases'])).toEqual({
+      kind: 'content-sync',
+      sourceCommit: 'c'.repeat(40),
+      refreshAliases: true,
+    })
+    expect(() => parseSiteCommand(['content', 'sync', 'c'.repeat(40), '--force'])).toThrow()
     expect(parseSiteCommand(['rollback'])).toEqual({
       kind: 'rollback-create',
       reason: 'manual operator rollback',

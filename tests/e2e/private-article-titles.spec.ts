@@ -61,6 +61,37 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
     expect(sitemap).not.toContain(article.route)
 
   await page.setViewportSize({ width: 1280, height: 900 })
+  const guessed = await page.request.post('/api/traffic', {
+    data: {
+      paths: [...lockedArticleFixtures, ...lockedWikiChapters].map((article) => article.route),
+    },
+  })
+  expect(guessed.status()).toBe(200)
+  expect(await guessed.json()).toMatchObject({ pageviews: 0, visits: 0 })
+  expect(guessed.headers()['cache-control']).toContain('private')
+
+  const counts = { pageviews: 31, visits: 20 }
+  await page.route('**/api/traffic', async (route) => {
+    const body = route.request().postDataJSON()
+    if (body.paths)
+      return route.fulfill({
+        json: { ...counts, status: 'available', averageVisitSeconds: 20, bounceRate: 0.5 },
+      })
+    if (!body.includePrivate)
+      return route.fulfill({ json: { total: { pageviews: 0, visits: 0 }, entries: {} } })
+    const selector = body.blog
+      ? 'a[data-content-card="blog"]'
+      : `#wiki-${body.wiki} a[data-reading-id]`
+    const ids = await page
+      .locator(selector)
+      .evaluateAll((links) => links.map((link) => link.getAttribute('data-reading-id')))
+    return route.fulfill({
+      json: {
+        total: { pageviews: 93, visits: 60 },
+        entries: Object.fromEntries(ids.map((id) => [id, counts])),
+      },
+    })
+  })
   const session = await page.request.post('/api/ops/auth/session', {
     headers: { origin: new URL(page.url()).origin },
     data: { username: 'owner', password: 'local-only-owner-password' },
@@ -76,22 +107,28 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
   const wikiDates = await wikiCards.locator('summary time').allTextContents()
   expect(wikiDates[0]).not.toBe('2000-01-01')
   expect(wikiDates).toEqual(wikiDates.toSorted().reverse())
+  await wikiCard.locator('summary').scrollIntoViewIfNeeded()
+  await expect(wikiCard.locator('summary')).toContainText('浏览量: 93')
   await wikiCard.locator('summary').click()
+  await expect(wikiCard.locator('a [data-traffic-slot]')).toHaveCount(3)
   await expect(wikiCard.getByRole('link', { name: /Locked nested checklist/ })).toBeVisible()
 
   await wikiCard.getByRole('link', { name: /文档首页/ }).click()
   await expect(page.getByText(wiki.body)).toBeVisible()
+  await expect(page.locator('[data-traffic-metrics]')).toContainText('31')
 
   const blog = lockedArticleFixtures[0]
   await page.goto('/blog', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('[data-locked-article]')).toBeHidden()
   const blogLink = page.getByRole('link', { name: new RegExp(blog.title) })
   await expect(blogLink).toBeVisible()
+  await expect(blogLink).toContainText('浏览量: 31')
   const blogDates = await page.locator('.blog-journal-grid time').allTextContents()
   expect(blogDates[0]).not.toBe('2000-01-01')
   expect(blogDates).toEqual(blogDates.toSorted().reverse())
   await blogLink.click()
   await expect(page.getByText(blog.body)).toBeVisible()
+  await expect(page.locator('[data-traffic-metrics]')).toContainText('31')
 })
 
 test('homepage pins locked Blog entries and Wiki outlines for visitors then shows regular links at sign-in', async ({

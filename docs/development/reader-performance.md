@@ -88,3 +88,35 @@ Restore/PITR、连接与蓝绿/回退测试；不对生产执行恢复测试，�
 `1.25.2-9` 经本地 RPM 查询及后续 CI 扫描确认仍是旧证书，因此未放行。
 最终修复采用同一 Vendor Base 的受控证书修补 Image，配方 SHA/Digest 随 Recovery 拓扑绑定，
 兼容既有 Host Protocol、回退和最小权限拉取；详见 [`pgbouncer-image.md`](pgbouncer-image.md)。
+
+## 章节改名与受限文章统计
+
+Blog 列表和首页博客各按需发送一次统计请求。Wiki 每组发送一次，目录和总量共享结果。
+每个章节只计算本页，整本包含概览和当前可读章节。访问次数为各路径访问次数之和，
+同一会话跨页时会多次计入。详情页按总访问次数计算平均时间与跳出率。零值沿用原有隐藏规则。
+
+列表的 `includePrivate` 只表示请求范围。服务端按当前账号会话向 control-api 查询可读文档，
+匿名或过期会话只使用公开目录。详情的 `paths` 也与可读目录的精确路径取交集。
+只有上游 Umami 路径数据共用 60 秒缓存，用户结果按请求聚合，返回 `private, no-store`。
+该权限边界适用于本站文章统计，独立的 Umami 分享页仍遵循其自身访问设置。
+
+### 维护流程
+
+在 Web 仓库运行只读命令，参数依次为内容仓库目录、旧提交和新提交。例如复现 C++ 的 46 个 R100 改名：
+
+```sh
+pnpm exec tsx tools/content/rename-candidates.ts ../tungchiahui_content 27fe5af4b0 9af6ccc1c9
+```
+
+工具按 Git 相似度给出候选，使用既有拼音、Wiki index 与 Blog 显式 path 规则。
+只在本地复核输出。确认同一篇文章、公开性、目标仍存在且旧路径未复用后，
+将批准的公开别名及审批依据加入 `src/content/legacy-aliases.ts`。不要提交私有路径。
+多次改名依次登记，加载时解析到最终路由，重复来源和环路会报错。
+
+Web 和 content-worker 均发布成功后，如当前内容提交已同步，使用新版本 CLI 执行
+`./site content sync <当前内容仓库完整提交号> --refresh-aliases`。
+该选项仍走普通 Content Sync，额外用别名清单摘要区分幂等键。先确认任务完成，
+再检查旧链接返回 200、canonical 指向新地址，核对无前缀和四个 Locale 的合并统计。
+数据库仅物化目标存在的别名。站点不修改 Umami 历史记录，也不触发付费翻译。
+回退 Web 时可保留兼容别名。若需撤销错误指向，修正清单、发布并重新同步，
+核查已物化的映射。单纯删除代码中的条目不会清理已写入的历史别名。

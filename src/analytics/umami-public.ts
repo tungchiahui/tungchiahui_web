@@ -3,7 +3,11 @@ import 'server-only'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { unstable_cache } from 'next/cache'
 import { z } from 'zod'
+import { isProjectPreview } from '@/projects/contracts'
 import { listCachedDocuments } from '@/server/cached-content'
+import { listPrivateArticles } from '@/server/private-articles'
+import { trafficPaths } from '@/web/content-compatibility'
+import { parsePublicRoute } from '@/web/routes'
 import { aggregateListTraffic, publicListMembers } from './list-traffic'
 import { readMetricPages } from './metric-pages'
 import { type PublicOverview, publicMetricRowSchema, publicOverviewSchema } from './public-overview'
@@ -86,8 +90,21 @@ function readMetricRows() {
   return pending
 }
 
+async function readableDocuments(type: 'blog' | 'wiki' | 'project', includePrivate: boolean) {
+  const [published, restricted] = await Promise.all([
+    listCachedDocuments(type, 'zh-cn'),
+    includePrivate && type !== 'project' ? listPrivateArticles(type, 'zh-cn') : undefined,
+  ])
+  return [...published, ...(restricted ?? [])].filter(
+    (doc) => !isProjectPreview(doc.rawFrontmatter),
+  )
+}
+
 export async function readListTraffic(query: ListTrafficQuery) {
-  const documents = await listCachedDocuments('wiki' in query ? 'wiki' : 'blog', 'zh-cn')
+  const documents = await readableDocuments(
+    'wiki' in query ? 'wiki' : 'blog',
+    !!query.includePrivate,
+  )
   const members = publicListMembers(query, documents)
   return aggregateListTraffic(members, members.length ? await readMetricRows() : [])
 }
@@ -183,8 +200,20 @@ export function readPublicOverview() {
 }
 
 export async function readPublicTraffic(pathInputs: unknown) {
-  const paths = new Set(publicTrafficQuerySchema.parse(pathInputs))
-  const rows = await readMetricRows()
+  // Legacy clients send explicit paths. Only count exact paths owned by readable documents.
+  const requested = new Set(publicTrafficQuerySchema.parse(pathInputs))
+  const sections = new Set(
+    [...requested].map((path) => parsePublicRoute(path.slice(1).split('/')).segments[0]),
+  )
+  const types = (['blog', 'wiki', 'project'] as const).filter((type) =>
+    sections.has(type === 'project' ? 'projects' : type),
+  )
+  const documents = await Promise.all(types.map((type) => readableDocuments(type, true)))
+  const paths = new Set<string>()
+  for (const document of documents.flat()) {
+    for (const path of trafficPaths(document.routePath)) if (requested.has(path)) paths.add(path)
+  }
+  const rows = paths.size ? await readMetricRows() : []
   const selected = rows.filter((row) => paths.has(row.name))
   const pageviews = Math.round(selected.reduce((total, row) => total + row.pageviews, 0))
   const visits = Math.round(selected.reduce((total, row) => total + row.visits, 0))

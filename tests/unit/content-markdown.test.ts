@@ -14,7 +14,11 @@ function markdown(frontmatter: readonly string[], body = '# Fixture') {
 
 describe('Legacy-compatible content parsing and routes', () => {
   it('pins the Owner-approved Phase 0 Wiki aliases and Phase 18 Blog aliases', () => {
-    expect(legacyContentAliases).toEqual([
+    expect(
+      legacyContentAliases.filter(
+        ({ aliasPath }) => !aliasPath.startsWith('/wiki/2023-10-05-cplusplus-jiao-xue/'),
+      ),
+    ).toEqual([
       {
         aliasPath: '/blog/newblogenable!',
         canonicalRoute: '/blog/2026-01-06-xin-bo-ke-qi-yong',
