@@ -2,14 +2,10 @@
 
 import { Activity, ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
-import type { ReactNode } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import { timeSeriesCurve } from '@/health/chart'
 import { type Measurement, measurementDay, type OwnerHealthSnapshot } from '@/health/contracts'
-import {
-  type DisplayMetricKey,
-  displayMetricDefinitions,
-  displayMetricValue,
-} from '@/health/display-metrics'
+import { displayMetricDefinitions, displayMetricValue } from '@/health/display-metrics'
 import { healthPlanPhases, nextPlanTarget } from '@/health/plan'
 import { metricSeries } from '@/health/trends'
 import { HealthMetricAssessment } from './health-assessment'
@@ -62,14 +58,21 @@ export function HealthOverview({
   const latestWeight = snapshot.measurements.find(
     (row) => !row.excluded && row.weight !== null,
   )?.weight
-  const renderMetric = (metric: DisplayMetricKey) => {
-    const latest: Measurement | undefined = snapshot.measurements.find(
-      (row) => displayMetricValue(row, metric) !== null,
-    )
-    const hasTrend = metric !== 'bodyScore' && metric !== 'metabolicAge'
-    const points = hasTrend
-      ? metricSeries(snapshot.measurements, metric, 'smooth', from, today)
-      : []
+  const cards = useMemo(
+    () =>
+      bodyMetrics.map((metric) => {
+        const latest: Measurement | undefined = snapshot.measurements.find(
+          (row) => displayMetricValue(row, metric) !== null,
+        )
+        const hasTrend = metric !== 'bodyScore' && metric !== 'metabolicAge'
+        const points = hasTrend
+          ? metricSeries(snapshot.measurements, metric, 'smooth', from, today)
+          : []
+        return { metric, latest, hasTrend, points }
+      }),
+    [snapshot.measurements, from, today],
+  )
+  const renderMetric = ({ metric, latest, hasTrend, points }: (typeof cards)[number]) => {
     const first = points[0],
       last = points.at(-1)
     const change =
@@ -160,7 +163,7 @@ export function HealthOverview({
   return (
     <section className="space-y-4" aria-label={t('overview')}>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        {bodyMetrics.map(renderMetric)}
+        {cards.map(renderMetric)}
       </div>
       {children}
       <div className={`${panelClass} grid gap-5 sm:grid-cols-3`}>

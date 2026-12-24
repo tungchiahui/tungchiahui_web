@@ -795,6 +795,7 @@
       "recordSelectedDay": "Log a meal for this day",
       "close": "Close meal editor",
       "jumpToLog": "Log a meal",
+      "dayChanged": "It’s past midnight in Beijing. Select the meal date again before saving. Your calorie entry will be kept.",
       "saveFor": "Save {meal}",
       "title": "Food log",
       "total": "Logged intake {value}",

@@ -1,6 +1,6 @@
 'use client'
 import { useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { type HealthPlan, type Measurement, measurementDay } from '@/health/contracts'
 import { type DisplayMetricKey, displayMetricDefinitions } from '@/health/display-metrics'
 import { bodyTargetsForPlan, isBodyTargetMetric, metricTargetAt } from '@/health/plan'
@@ -40,7 +40,10 @@ export function HealthTrend({
         ? ''
         : measurementDay(new Date(Date.now() - (Number(range) - 1) * 86400000).toISOString())
   const to = range === 'custom' ? customTo : measurementDay(new Date().toISOString())
-  const points = metricSeries(records, metric, mode, from, to, smoothing)
+  const points = useMemo(
+    () => metricSeries(records, metric, mode, from, to, smoothing),
+    [records, metric, mode, from, to, smoothing],
+  )
   const actualFrom = from || measurementDay(points[0]?.time ?? new Date().toISOString())
   const actualTo =
     range === 'custom' && customTo

@@ -15,30 +15,35 @@ export function trendPoints(
   daily: boolean,
   from: string,
   to: string,
+  historyDays = 0,
 ): TrendPoint[] {
-  const values = records
-    .filter(
-      (row) =>
-        !row.excluded &&
-        displayMetricValue(row, metric) !== null &&
-        (!from || measurementDay(row.measuredAt) >= from) &&
-        (!to || measurementDay(row.measuredAt) <= to),
-    )
-    .toSorted((a, b) => a.measuredAt.localeCompare(b.measuredAt))
-  if (!daily)
-    return values.map((row) => ({
+  const start = from
+    ? Date.parse(`${from}T00:00:00+08:00`) - historyDays * dayMilliseconds
+    : -Infinity
+  const end = to ? Date.parse(`${to}T00:00:00+08:00`) + dayMilliseconds : Infinity
+  const values: TrendPoint[] = []
+  for (const row of records) {
+    if (row.excluded) continue
+    const time = Date.parse(row.measuredAt)
+    if (time < start || time >= end) continue
+    const value = displayMetricValue(row, metric)
+    if (value === null) continue
+    values.push({
       id: row.id,
       time: row.measuredAt,
-      value: Number(displayMetricValue(row, metric)),
+      value,
       count: 1,
       timePrecision: row.timePrecision,
-    }))
+    })
+  }
+  values.sort((a, b) => a.time.localeCompare(b.time))
+  if (!daily) return values
   const groups = new Map<string, { total: number; count: number }>()
   for (const row of values) {
-    const day = measurementDay(row.measuredAt)
+    const day = measurementDay(row.time)
     const old = groups.get(day) ?? { total: 0, count: 0 }
     groups.set(day, {
-      total: old.total + Number(displayMetricValue(row, metric)),
+      total: old.total + row.value,
       count: old.count + 1,
     })
   }
@@ -64,15 +69,13 @@ export function metricSeries(
   to = '',
   smoothing: SmoothingWindow = defaultSmoothingWindow,
 ): TrendPoint[] {
+  if (mode === 'daily' || mode === 'raw')
+    return trendPoints(records, metric, mode === 'daily', from, to)
+  // Include only the calendar days that can affect the first visible daily mean.
+  const history = mode === 'smooth' ? Math.floor(smoothing / 2) : 6
+  const daily = trendPoints(records, metric, true, from, to, history)
   if (mode === 'smooth')
-    return smoothDailyPoints(trendPoints(records, metric, true, '', to), smoothing).filter(
-      (point) => {
-        const day = measurementDay(point.time)
-        return (!from || day >= from) && (!to || day <= to)
-      },
-    )
-  if (mode !== 'rolling') return trendPoints(records, metric, mode === 'daily', from, to)
-  const daily = trendPoints(records, metric, true, '', to)
+    return smoothDailyPoints(daily, smoothing).filter((point) => point.id >= from)
   let start = 0
   let total = 0
   return daily
@@ -87,7 +90,7 @@ export function metricSeries(
       }
       return { ...point, value: total / (index - start + 1), count: index - start + 1 }
     })
-    .filter((point) => !from || measurementDay(point.time) >= from)
+    .filter((point) => point.id >= from)
 }
 
 // Local linear regression uses calendar distance and tri-cube weights. Each

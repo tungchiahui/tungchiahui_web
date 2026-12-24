@@ -14,7 +14,8 @@ import {
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getTranslations } from 'next-intl/server'
+import { NextIntlClientProvider } from 'next-intl'
+import { getMessages, getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { wikiTrafficKey } from '@/analytics/list-traffic'
@@ -62,6 +63,7 @@ import {
   documentDate,
   documentSummary,
   groupWikiDocuments,
+  orderedArticles,
   trafficPaths,
   type WikiDocumentGroup,
   wikiDocumentKey,
@@ -283,9 +285,7 @@ async function HomePage({ context }: Readonly<{ context: PublicRouteContext }>) 
     privateBlogs === undefined ? publicContent.listLockedIndex('blog', context.locale) : [],
     privateWikis === undefined ? publicContent.listLockedIndex('wiki', context.locale) : [],
   ])
-  const blogs = privateBlogs
-    ? [...publicBlogs, ...privateBlogs].sort(compareDocumentDates)
-    : publicBlogs
+  const blogs = orderedArticles(publicBlogs, privateBlogs)
   const wikiGroups = groupWikiDocuments([...publicWikis, ...(privateWikis ?? [])])
   const { lockedGroups, linkedPublicGroups, withTraffic } = wikiGroupsForList(
     privateWikis ? wikiGroups.toSorted(compareWikiGroupDates) : wikiGroups,
@@ -511,9 +511,7 @@ async function ContentList({
   ])
   const parsedQuery = z.string().trim().max(200).safeParse(queryInput)
   const query = parsedQuery.success && parsedQuery.data ? parsedQuery.data : undefined
-  const allDocuments = privateDocuments
-    ? [...publicDocuments, ...privateDocuments].sort(compareDocumentDates)
-    : publicDocuments
+  const allDocuments = orderedArticles(publicDocuments, privateDocuments)
   const lockedEntries =
     privateDocuments === undefined && !query
       ? await getPublicContentRepository().listLockedIndex(contentType, context.locale)
@@ -521,14 +519,13 @@ async function ContentList({
   const searchResults = query
     ? await readCachedSearch({ contentType, limit: 50, locale: context.locale, query })
     : undefined
-  const documents = searchResults
-    ? searchResults.flatMap((result) => {
-        const document = allDocuments.find(
-          (candidate) => `/${context.locale}${candidate.routePath}` === result.route,
-        )
-        return document ? [document] : []
-      })
-    : allDocuments
+  const byRoute = searchResults
+    ? new Map(allDocuments.map((document) => [`/${context.locale}${document.routePath}`, document]))
+    : undefined
+  const documents =
+    searchResults && byRoute
+      ? searchResults.flatMap((result) => byRoute.get(result.route) ?? [])
+      : allDocuments
   const title = t('wikiTitle')
   const description = t('wikiDescription')
   const trafficLabels = makeTrafficLabels(t)
@@ -838,9 +835,11 @@ async function ArticlePage({
       ? readCachedArticleMarkdown(publicDocument, context.locale)
       : renderArticleMarkdown(document, context.locale),
   ])
-  const all = [...publicDocuments, ...(privateDocuments ?? [])].filter(
-    (candidate) => !isProjectPreview(candidate.rawFrontmatter),
-  )
+  const articles =
+    document.contentType === 'blog'
+      ? orderedArticles(publicDocuments, privateDocuments)
+      : [...publicDocuments, ...(privateDocuments ?? [])]
+  const all = articles.filter((candidate) => !isProjectPreview(candidate.rawFrontmatter))
   const currentWikiGroup =
     document.contentType === 'wiki'
       ? groupWikiDocuments(all).find((group) => group.key === wikiDocumentKey(document))
@@ -1022,7 +1021,12 @@ async function SpecialPage({
       )
     }
     case 'health': {
-      return <WeightTracker />
+      const { Health, HealthActivity, Weight } = await getMessages({ locale: context.locale })
+      return (
+        <NextIntlClientProvider messages={{ Health, HealthActivity, Weight }}>
+          <WeightTracker />
+        </NextIntlClientProvider>
+      )
     }
   }
 }

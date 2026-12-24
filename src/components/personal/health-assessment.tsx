@@ -58,6 +58,7 @@ export function HealthMetricAssessment({
   const t = useTranslations('Health')
   const locale = useLocale()
   const [open, setOpen] = useState(false)
+  const [trendOpen, setTrendOpen] = useState(true)
   const [viewMetric, setViewMetric] = useState<DisplayMetricKey>(metric)
   const assessment = assessMetric(viewMetric, row, snapshot.measurements, snapshot.referenceProfile)
   const { bands, grade, value, reference, source } = assessment
@@ -96,7 +97,7 @@ export function HealthMetricAssessment({
   })
   const hasTrend = metric !== 'physiqueRating'
   const latestChartRow =
-    open && hasTrend
+    open && hasTrend && trendOpen
       ? snapshot.measurements.find(
           (measurement) => displayMetricValue(measurement, viewMetric) !== null,
         )
@@ -129,6 +130,7 @@ export function HealthMetricAssessment({
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
+        if (value) setTrendOpen(true)
         setViewMetric(metric)
       }}
     >
@@ -283,17 +285,24 @@ export function HealthMetricAssessment({
             </div>
           )}
           {hasTrend && (
-            <details open className="mt-6 space-y-3" data-testid="metric-detail-trend">
+            <details
+              open={trendOpen}
+              onToggle={(event) => setTrendOpen(event.currentTarget.open)}
+              className="mt-6 space-y-3"
+              data-testid="metric-detail-trend"
+            >
               <summary className="cursor-pointer font-medium text-sm">
                 {t('assessment.detailTrend')} · {t(`metrics.${viewMetric}`)}
               </summary>
-              <MeasurementChart
-                key={viewMetric}
-                points={points}
-                metric={viewMetric}
-                smoothed
-                showObserved
-              />
+              {trendOpen && (
+                <MeasurementChart
+                  key={viewMetric}
+                  points={points}
+                  metric={viewMetric}
+                  smoothed
+                  showObserved
+                />
+              )}
             </details>
           )}
           {source === 'xiaomiReport' && assessment.prediction !== null && (

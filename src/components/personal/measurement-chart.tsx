@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from 'next-intl'
 import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { chartYAxis, inspectCurve, timeSeriesCurve } from '@/health/chart'
+import { chartYAxis, inspectCurve, lowerBoundTime, timeSeriesCurve } from '@/health/chart'
 import { type HealthPlan, healthTimeZone, measurementDay } from '@/health/contracts'
 import { type DisplayMetricKey, displayMetricDefinitions } from '@/health/display-metrics'
 import { bodyTargetMilestones, bodyTargetsForPlan, metricTargetAt } from '@/health/plan'
@@ -170,10 +170,9 @@ export function MeasurementChart({
     : dayTime
   const sliderMax = raw ? points.length - 1 : Math.round((lastDay - firstDay) / 86400000)
   const sliderValue = raw
-    ? Math.max(
-        0,
-        points.findIndex((point) => point.id === selected?.id),
-      )
+    ? selected
+      ? (rawIndex ?? points.length - 1)
+      : 0
     : Math.max(0, Math.round((dayTime - firstDay) / 86400000))
   const dateLabel = (time: number) =>
     new Intl.DateTimeFormat(locale, {
@@ -198,8 +197,10 @@ export function MeasurementChart({
       const day = measurementDay(new Date(time).toISOString())
       let nearest: number | null = null
       let distance = Number.POSITIVE_INFINITY
-      for (const [index, point] of points.entries()) {
-        if (measurementDays[index] !== day) continue
+      const start = lowerBoundTime(points, Date.parse(`${day}T00:00:00+08:00`))
+      for (let index = start; measurementDays[index] === day; index++) {
+        const point = points[index]
+        if (!point) break
         const candidate = (x(point.time) - pointerX) ** 2 + (y(point.value) - pointerY) ** 2
         if (candidate < distance) {
           nearest = index

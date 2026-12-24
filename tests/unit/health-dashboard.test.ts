@@ -349,6 +349,30 @@ describe('health chart statistics', () => {
 })
 
 describe('smoothed trends and missing-day estimates', () => {
+  it.each([7, 14, 30] as const)(
+    'keeps the full-history result at the %i-day window boundary',
+    (days) => {
+      const records = Array.from({ length: 130 }, (_, i) =>
+        row(new Date(Date.UTC(2026, 5, i + 1)).toISOString().slice(0, 10), 80 + (i % 7), {
+          excluded: i % 9 === 0,
+        }),
+      ).reverse()
+      records.push(row('2026-09-01', 90, { measuredAt: '2026-08-31T16:00:00Z' }))
+      records.push(row('2026-09-06', 99, { measuredAt: '2026-09-06T15:59:59.999Z' }))
+      const from = '2026-09-01'
+      const to = '2026-09-06'
+      for (const mode of ['smooth', 'rolling'] as const) {
+        const full = metricSeries(records, 'weight', mode, '', to, days)
+        expect(metricSeries(records, 'weight', mode, from, to, days)).toEqual(
+          full.filter((point) => point.id >= from),
+        )
+      }
+      const daily = metricSeries(records, 'weight', 'daily', from, to)
+      expect(daily[0]?.id).toBe(from)
+      expect(daily.at(-1)?.id).toBe(to)
+    },
+  )
+
   it('suppresses daily oscillation while preserving observed values and exact linear trends', () => {
     const samples = Array.from({ length: 40 }, (_, index) => ({
       id: String(index),

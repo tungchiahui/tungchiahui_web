@@ -185,6 +185,14 @@ function cleanBlogSummary(value: string) {
     .trim()
 }
 
+// Guests retain the public repository order. Signed-in readers get one timeline.
+export function orderedArticles(
+  published: readonly PublicDocumentSummary[],
+  restricted: readonly PublicDocumentSummary[] | undefined,
+) {
+  return restricted ? [...published, ...restricted].sort(compareDocumentDates) : published
+}
+
 export function documentSummary(document: PublicDocument | PublicDocumentSummary) {
   if (!('rawMarkdown' in document)) return document.summary
   const description = document.rawFrontmatter.description

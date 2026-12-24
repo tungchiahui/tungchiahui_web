@@ -33,6 +33,8 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
       ),
     ).toBe(true)
     const html = await (await page.request.get(`/${article.type}`)).text()
+    expect(html).not.toContain('dayChanged')
+    expect(html).not.toContain('weightMilestones')
     expect(html).toContain(article.title)
     expect(html).not.toContain(article.route)
     expect(html).not.toContain(article.body)
@@ -126,8 +128,17 @@ test('pins locked titles on both lists and sorts readable articles after sign-in
   const blogDates = await page.locator('.blog-journal-grid time').allTextContents()
   expect(blogDates[0]).not.toBe('2000-01-01')
   expect(blogDates).toEqual(blogDates.toSorted().reverse())
+  const routes = await page
+    .locator('a[data-content-card="blog"]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href')))
+  const position = routes.indexOf(await blogLink.getAttribute('href'))
+  expect(position).toBeGreaterThan(0)
   await blogLink.click()
   await expect(page.getByText(blog.body)).toBeVisible()
+  await expect(page.getByRole('link', { name: /^上一篇/ })).toHaveAttribute(
+    'href',
+    routes[position - 1] ?? '',
+  )
   await expect(page.locator('[data-traffic-metrics]')).toContainText('31')
 })
 

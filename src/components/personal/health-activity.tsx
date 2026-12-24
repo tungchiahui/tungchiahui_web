@@ -12,7 +12,7 @@ import {
   Waves,
 } from 'lucide-react'
 import { useFormatter, useTranslations } from 'next-intl'
-import { useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { z } from 'zod'
 import {
   type dailyEnergy,
@@ -44,11 +44,13 @@ const deficitColor = 'var(--health-deficit)'
 const heartColor = 'var(--health-heart)'
 const stepsColor = 'var(--health-steps)'
 const sleepColor = 'var(--health-sleep)'
+class HealthAccessDenied extends Error {}
 async function getHealth<T>(path: string, schema: z.ZodType<T>, signal: AbortSignal) {
   const result = await fetch(path, {
     cache: 'no-store',
-    signal,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
   })
+  if (result.status === 401 || result.status === 403) throw new HealthAccessDenied()
   if (!result.ok) throw new Error('health_unavailable')
   return schema.parse(await result.json())
 }
@@ -843,7 +845,7 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
           </select>
         </label>
         <DailyHeartTimeline
-          key={heartDate}
+          key={`${heartDate}:${summary.sync.find((item) => item.kind === 'heartRate')?.at ?? ''}`}
           date={heartDate}
           isToday={heartDate === summary.today}
         />
@@ -927,26 +929,63 @@ export function HealthRecovery({ summary }: { summary: HealthSummary }) {
 }
 
 export function useHealthActivity() {
-  const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<{ data?: HealthSummary; failed?: boolean }>({})
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retries must repeat the same summary request.
-  useEffect(() => {
+  const pending = useRef<AbortController | null>(null)
+  const refreshed = useRef(0)
+  const accept = useCallback((data: HealthSummary) => {
+    // A meal write returns a complete summary. Retire any older background read.
+    pending.current?.abort()
+    pending.current = null
+    refreshed.current = Date.now()
+    setState({ data })
+  }, [])
+  const refresh = useCallback(async () => {
+    if (pending.current) return
     const controller = new AbortController()
-    getHealth(endpoint, healthSummarySchema, controller.signal)
-      .then((data) => {
-        if (!controller.signal.aborted) setState({ data })
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ failed: true })
-      })
-    return () => controller.abort()
-  }, [attempt])
-  return {
-    ...state,
-    onSaved: (data: HealthSummary) => setState({ data }),
-    retry: () => {
-      setState({})
-      setAttempt((value) => value + 1)
-    },
-  }
+    pending.current = controller
+    try {
+      const data = await getHealth(endpoint, healthSummarySchema, controller.signal)
+      if (!controller.signal.aborted) accept(data)
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setState((old) =>
+          error instanceof HealthAccessDenied ? { failed: true } : { ...old, failed: true },
+        )
+    } finally {
+      if (pending.current === controller) pending.current = null
+    }
+  }, [accept])
+  useEffect(() => {
+    void refresh()
+    return () => {
+      pending.current?.abort()
+      pending.current = null
+    }
+  }, [refresh])
+  useEffect(() => {
+    const today = state.data?.today
+    const resume = () => {
+      if (document.visibilityState !== 'visible') return
+      if (
+        state.failed ||
+        today !== healthDay(new Date()) ||
+        Date.now() - refreshed.current >= 60_000
+      )
+        void refresh()
+    }
+    const current = healthDay(new Date())
+    const midnight = Date.parse(`${shiftDay(current, 1)}T00:00:00+08:00`)
+    const timer = window.setTimeout(
+      resume,
+      today && today !== current ? 60_000 : midnight - Date.now(),
+    )
+    window.addEventListener('focus', resume)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', resume)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [refresh, state])
+  return { ...state, onSaved: accept, retry: refresh }
 }

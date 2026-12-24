@@ -12,6 +12,7 @@ import {
   documentSummary,
   groupWikiDocuments,
   latestWikiDocumentGroups,
+  orderedArticles,
   trafficPaths,
 } from '@/web/content-compatibility'
 
@@ -42,6 +43,17 @@ function fixture(overrides: Partial<PublicDocument>): PublicDocument {
 }
 
 describe('Phase 18 Blog/Wiki compatibility', () => {
+  it('interleaves readable private posts by article date without reordering the guest list', () => {
+    const post = (date: string) => fixture({ contentType: 'blog', rawFrontmatter: { date } })
+    const newest = post('2026-10-03')
+    const middle = post('2026-10-02')
+    const oldest = post('2026-10-01')
+    const published = Object.freeze([oldest, newest])
+    expect(orderedArticles(published, undefined)).toBe(published)
+    expect(orderedArticles(published, [middle])).toEqual([newest, middle, oldest])
+    expect(orderedArticles(published, [])).toEqual([newest, oldest])
+  })
+
   it('derives legacy blog date and summary without inventing taxonomy', () => {
     const blog = fixture({
       contentType: 'blog',

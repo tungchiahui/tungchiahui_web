@@ -7,6 +7,7 @@ import { type FormEvent, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   type HealthSummary,
+  healthDay,
   healthSummarySchema,
   type MealType,
   type MealUpdate,
@@ -140,6 +141,10 @@ function MealEditor({
   const format = useFormatter()
   const input = useRef<HTMLInputElement>(null)
   const [date, setDate] = useState(target.date)
+  const [confirmedDay, setConfirmedDay] = useState(summary.today)
+  const [checkedDay, setCheckedDay] = useState(summary.today)
+  const today = checkedDay > summary.today ? checkedDay : summary.today
+  const needsConfirmation = date === confirmedDay && confirmedDay !== today
   const [meal, setMeal] = useState(target.meal)
   const entryFor = (day: string, kind: MealType) =>
     summary.meals.find((item) => item.date === day)?.entries.find((entry) => entry.meal === kind)
@@ -161,6 +166,14 @@ function MealEditor({
     setDate(day)
     setMeal(kind)
     setValue(entryFor(day, kind)?.kcal?.toString() ?? '')
+  }
+  const submitMeal = (update: Exclude<MealUpdate, { action: 'preset' }>) => {
+    const now = healthDay(new Date())
+    if (date === confirmedDay && now > confirmedDay) {
+      setCheckedDay(now)
+      return
+    }
+    onSave(update)
   }
   return (
     <Dialog.Root
@@ -190,11 +203,20 @@ function MealEditor({
             </Dialog.Close>
           </div>
           <MealDate
-            today={summary.today}
+            today={today}
             date={date}
-            onChange={(day) => choose(day, meal)}
+            onChange={(day) => {
+              setConfirmedDay(today)
+              if (needsConfirmation) setDate(day)
+              else choose(day, meal)
+            }}
             disabled={saving}
           />
+          {needsConfirmation && (
+            <p role="alert" className="mt-3 text-sm">
+              {t('dayChanged')}
+            </p>
+          )}
           <fieldset
             aria-label={t('mealType')}
             className="mt-3 grid grid-cols-2 gap-2 min-[350px]:grid-cols-4"
@@ -218,7 +240,7 @@ function MealEditor({
               event.preventDefault()
               if (value.trim() === '' || saving) return
               const parsed = mealKcal.safeParse(Number(value))
-              if (parsed.success) onSave({ action: 'record', date, meal, kcal: parsed.data })
+              if (parsed.success) submitMeal({ action: 'record', date, meal, kcal: parsed.data })
             }}
           >
             <label className="block space-y-1 text-sm">
@@ -268,7 +290,7 @@ function MealEditor({
                 <Button
                   className={secondaryButton}
                   disabled={saving}
-                  onClick={() => onSave({ action: 'record', date, meal, kcal: null })}
+                  onClick={() => submitMeal({ action: 'record', date, meal, kcal: null })}
                 >
                   {t('skip')}
                 </Button>
@@ -277,7 +299,7 @@ function MealEditor({
                 <Button
                   className={secondaryButton}
                   disabled={saving}
-                  onClick={() => onSave({ action: 'restore', date, meal })}
+                  onClick={() => submitMeal({ action: 'restore', date, meal })}
                 >
                   {t('removeOverride')}
                 </Button>

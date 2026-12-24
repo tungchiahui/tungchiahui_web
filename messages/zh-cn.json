@@ -795,6 +795,7 @@
       "recordSelectedDay": "补记这一天",
       "close": "关闭记餐",
       "jumpToLog": "记一餐",
+      "dayChanged": "北京时间已过零点。请重新选择记餐日期，再保存。已输入的热量会保留。",
       "saveFor": "保存{meal}",
       "title": "饮食记录",
       "total": "已记录摄入 {value}",

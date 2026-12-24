@@ -53,6 +53,18 @@ export function curveValue(segment: CurveSegment, ratio: number) {
   )
 }
 
+export function lowerBoundTime(points: readonly TrendPoint[], time: number) {
+  let low = 0
+  let high = points.length
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    const point = points[mid]
+    if (point && Date.parse(point.time) < time) low = mid + 1
+    else high = mid
+  }
+  return low
+}
+
 export function inspectCurve(
   points: readonly TrendPoint[],
   segments: readonly CurveSegment[],
@@ -66,8 +78,7 @@ export function inspectCurve(
   const time = raw
     ? timestamp
     : Date.parse(`${measurementDay(new Date(timestamp).toISOString())}T00:00:00+08:00`)
-  const index = points.findIndex((point) => Date.parse(point.time) >= time)
-  const nextIndex = index < 0 ? points.length - 1 : index
+  const nextIndex = Math.min(lowerBoundTime(points, time), points.length - 1)
   const next = points[nextIndex] ?? last
   const previous = points[nextIndex - 1]
   const candidate =

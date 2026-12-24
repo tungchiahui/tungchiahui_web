@@ -3,7 +3,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { LockKeyhole, Plus, Settings2, X } from 'lucide-react'
 import { NextIntlClientProvider, useLocale, useMessages, useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { dailyEnergy } from '@/health/activity-contracts'
 import {
@@ -100,8 +100,9 @@ function HealthDashboard({
   } = useHealthActivity()
   const activityText = useTranslations('HealthActivity')
   const records = snapshot.measurements
-  const energy = new Map(
-    activity ? dailyEnergy(activity, records).map((row) => [row.date, row]) : [],
+  const energy = useMemo(
+    () => new Map(activity ? dailyEnergy(activity, records).map((row) => [row.date, row]) : []),
+    [activity, records],
   )
   const recordMeal = (date: string) => {
     const hour = Number(
@@ -190,6 +191,11 @@ function HealthDashboard({
       </HealthOverview>
       {activity ? (
         <>
+          {activityFailed && (
+            <p role="status" className="text-sm">
+              {activityText('loadFailed')} <Button onClick={retry}>{activityText('retry')}</Button>
+            </p>
+          )}
           <TodayHealth summary={activity} energy={energy} onRecord={recordMeal} />
           <HealthActivity summary={activity} energy={energy} onRecord={recordMeal} />
           <HealthEfficiency summary={activity} records={records} />
