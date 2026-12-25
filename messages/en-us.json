@@ -669,7 +669,18 @@
       "providerPaused": "Meting returned no verifiable audio for 3 consecutive songs. Checks of that endpoint were paused; {count} songs remain unchecked. CDN checks remain separate. Retry later or verify a smaller selection.",
       "metingProblems": "Original endpoint needs review",
       "scanDoneMeting": "Original endpoint checks finished. Current playback results remain separate."
-    }
+    },
+    "searchFailed": "Search is unavailable. Please try again.",
+    "rss": "Subscribe via RSS",
+    "environment": "Environment",
+    "verified": "Last verified on {date}",
+    "outdated": "Last verified or updated over a year ago. Check commands and settings against your version.",
+    "related": "Related reading",
+    "timeline": "Project and article timeline",
+    "graph": "Knowledge graph",
+    "connections": "Shared topics and references",
+    "reference": "Reference",
+    "backlink": "Links here"
   },
   "Personal": {
     "checking": "Checking session…",

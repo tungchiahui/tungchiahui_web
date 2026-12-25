@@ -1,4 +1,16 @@
-import { Search } from 'lucide-react'
+import {
+  BookOpen,
+  ChartLine,
+  Compass,
+  FolderOpen,
+  Handshake,
+  Info,
+  LayoutGrid,
+  Link2,
+  Mail,
+  Newspaper,
+  Search,
+} from 'lucide-react'
 import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
@@ -10,8 +22,8 @@ import { MobileNavigation } from './mobile-navigation'
 import { ThemeToggle } from './theme-toggle'
 
 const socialLinks = [
-  ['Website', 'https://www.tungchiahui.cn', 'fas fa-link'],
-  ['E-Mail', 'mailto:tungchiahui@gmail.com', 'fas fa-envelope'],
+  ['Website', 'https://www.tungchiahui.cn', Link2],
+  ['E-Mail', 'mailto:tungchiahui@gmail.com', Mail],
   ['GitHub', 'https://github.com/tungchiahui', 'fab fa-github'],
   ['QQ', 'https://qm.qq.com/q/JRhksaNK82?from=qq', 'fab fa-qq'],
   ['Telegram', 'https://t.me/tungchiahui', 'fab fa-telegram'],
@@ -45,13 +57,13 @@ export async function SiteShell({
     { path: '/more', label: t('more') },
   ]
   const footerLinks = [
-    { path: '/blog', label: t('blog'), icon: 'fas fa-newspaper' },
-    { path: '/wiki', label: t('wiki'), icon: 'fas fa-book-open' },
-    { path: '/projects', label: t('project'), icon: 'fas fa-folder-open' },
-    { path: '/stats', label: t('special.statsTitle'), icon: 'fas fa-chart-line' },
-    { path: '/friend', label: t('special.friendTitle'), icon: 'fas fa-handshake' },
-    { path: '/about', label: t('about'), icon: 'fas fa-circle-info' },
-    { path: '/more', label: t('more'), icon: 'fas fa-table-cells-large' },
+    { path: '/blog', label: t('blog'), icon: Newspaper },
+    { path: '/wiki', label: t('wiki'), icon: BookOpen },
+    { path: '/projects', label: t('project'), icon: FolderOpen },
+    { path: '/stats', label: t('special.statsTitle'), icon: ChartLine },
+    { path: '/friend', label: t('special.friendTitle'), icon: Handshake },
+    { path: '/about', label: t('about'), icon: Info },
+    { path: '/more', label: t('more'), icon: LayoutGrid },
   ]
   const localeLabels: Record<AppLocale, string> = {
     'en-us': t('locale.enUs'),
@@ -127,7 +139,8 @@ export async function SiteShell({
               aria-label={t('search')}
               className="grid size-10 place-items-center rounded-full border bg-card shadow-sm transition hover:border-primary hover:text-primary"
               href={withLocalePrefix('/search', context)}
-              title={t('search')}
+              aria-keyshortcuts="Control+k Meta+k"
+              title={`${t('search')} (Ctrl/⌘ + K)`}
             >
               <Search aria-hidden size={18} />
             </Link>
@@ -142,7 +155,7 @@ export async function SiteShell({
           <section className="site-footer-intro" aria-label={t('footerSiteInfo')}>
             <Link className="site-footer-mark" href={withLocalePrefix('/', context)}>
               <span aria-hidden="true" className="site-footer-mark-icon">
-                <i className="fas fa-compass" />
+                <Compass size={22} />
               </span>
               <span className="site-footer-mark-copy">
                 <strong>{t('siteName')}</strong>
@@ -166,7 +179,7 @@ export async function SiteShell({
             <div>
               {footerLinks.map((link) => (
                 <Link href={withLocalePrefix(link.path, context)} key={link.path}>
-                  <i aria-hidden="true" className={link.icon} />
+                  <link.icon size={16} aria-hidden />
                   <span>{link.label}</span>
                 </Link>
               ))}
@@ -192,9 +205,13 @@ export async function SiteShell({
           <section className="site-footer-connect" aria-label={t('footerContact')}>
             <h2>{t('footerContact')}</h2>
             <div>
-              {socialLinks.map(([label, href, icon]) => (
+              {socialLinks.map(([label, href, Icon]) => (
                 <a aria-label={label} href={href} key={label} rel="noreferrer" target="_blank">
-                  <i aria-hidden="true" className={icon} />
+                  {typeof Icon === 'string' ? (
+                    <i aria-hidden="true" className={Icon} />
+                  ) : (
+                    <Icon size={17} aria-hidden />
+                  )}
                   <span className="sr-only">{label}</span>
                 </a>
               ))}

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { basename, posix } from 'node:path'
-
 import { pinyin } from 'pinyin-pro'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkParse from 'remark-parse'
@@ -10,13 +9,13 @@ import { parseDocument } from 'yaml'
 import { z } from 'zod'
 import { projectSourceMetadataSchema } from '../projects/contracts'
 import { segmentMarkdownForTranslation } from '../translation/segmentation'
-
 import {
   contentSnapshotSchema,
   type PreparedContentDocument,
   preparedContentDocumentSchema,
 } from './contracts'
 import { legacyContentAliases } from './legacy-aliases'
+import { readingSchema } from './reading'
 
 const astNodeSchema: z.ZodType<unknown> = z.lazy(() =>
   z
@@ -53,6 +52,7 @@ const frontmatterSchema = z
     path: z.string().min(1).optional(),
     title: z.string().trim().min(1),
     project: projectSourceMetadataSchema.optional(),
+    reading: readingSchema.optional(),
     visibility: z.enum(['public', 'private']).optional(),
   })
   .strict()
@@ -196,6 +196,8 @@ function prepareDocument(
   if (contentType !== 'project' && frontmatter.project !== undefined) {
     throw new Error('Project presentation fields are only allowed in content/projects/*.md')
   }
+  if (contentType === 'project' && frontmatter.reading)
+    throw new Error('Reading metadata is limited to blog and wiki documents')
   if (contentType === 'project' && frontmatter.path !== undefined) {
     throw new Error('Project routes use the stable filename; omit frontmatter path')
   }

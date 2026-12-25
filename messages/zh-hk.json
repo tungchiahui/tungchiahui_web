@@ -669,7 +669,18 @@
       "providerPaused": "Meting 連續 3 首未返回可驗證音頻，已暫停該接口檢測，剩餘 {count} 首未檢測。CDN 單獨檢測並保留結果；請稍後重試或選少量歌曲核實。",
       "metingProblems": "原始接口異常／待複查",
       "scanDoneMeting": "原始接口檢測完成；網站當前音源結果獨立保留。"
-    }
+    },
+    "searchFailed": "暫時無法搜尋，請稍後重試。",
+    "rss": "訂閱網誌 RSS",
+    "environment": "適用環境",
+    "verified": "最後驗證於 {date}",
+    "outdated": "距上次驗證或更新已超過一年，請核對目前版本的設定和指令。",
+    "related": "延伸閱讀",
+    "timeline": "項目與文章時間線",
+    "graph": "知識圖譜",
+    "connections": "共同主題與文章引用",
+    "reference": "文章引用",
+    "backlink": "引用本文"
   },
   "Personal": {
     "checking": "正在檢查登錄…",

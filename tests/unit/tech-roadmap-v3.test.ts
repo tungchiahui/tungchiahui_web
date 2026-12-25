@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { localizeRoadmapText } from '@/personal/roadmap-language'
 import { techFootprintPayloadSchema } from '../../src/personal/contracts'
 import { createRoadmapExchange, roadmapExchangeSchema } from '../../src/personal/exchange'
 import { legacyRecordIdMap, migrateLegacyTechPayload } from '../../src/personal/legacy-migration'
@@ -9,7 +10,6 @@ import {
   archiveRoadmapItem,
   averageProgress,
   editSubtask,
-  localizeRoadmapText,
   moveStage,
   moveSubtask,
   moveTask,

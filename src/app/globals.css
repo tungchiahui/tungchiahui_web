@@ -1290,27 +1290,34 @@
   }
 }
 
+.music-disc {
+  @apply fixed right-4 z-40 grid size-12 place-items-center rounded-full border bg-background text-primary shadow-lg hover:bg-card;
+  bottom: calc(env(safe-area-inset-bottom) + 1rem);
+}
+.music-disc svg {
+  animation-duration: 5s;
+}
 @media (max-width: 40rem) {
   .music-floating {
-    @apply right-2 w-[min(18rem,calc(100vw-8rem))] p-3;
+    @apply right-2 w-[calc(100vw-1rem)] p-3;
     bottom: max(0.5rem, env(safe-area-inset-bottom));
-    max-height: calc(100dvh - max(1rem, env(safe-area-inset-bottom)));
+    max-height: 72dvh;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
-
-  .music-mini {
-    @apply right-3 w-[min(18rem,calc(100vw-8rem))];
-    bottom: max(0.5rem, env(safe-area-inset-bottom));
+  body:has(.music-floating) .article-mobile-tools {
+    visibility: hidden;
   }
 }
-
-@media (max-width: 22rem) {
+@media (max-width: 40rem) and (prefers-reduced-motion: no-preference) {
   .music-floating {
-    @apply w-[calc(100vw-1rem)];
+    animation: player-enter 180ms ease-out;
   }
-
-  body:has(.music-floating) .article-mobile-tools {
-    bottom: calc(env(safe-area-inset-bottom) + 16rem);
+}
+@keyframes player-enter {
+  from {
+    transform: translateY(1rem);
+    opacity: 0;
   }
 }
 
@@ -2168,7 +2175,7 @@
     @apply flex min-h-9 items-center gap-2 rounded-lg px-2 font-semibold text-muted-foreground transition hover:bg-primary/8 hover:text-primary;
   }
 
-  .site-footer-nav i {
+  .site-footer-nav svg {
     @apply w-4 text-center text-primary;
   }
 

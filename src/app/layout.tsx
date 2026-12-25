@@ -3,15 +3,14 @@ import Script from 'next/script'
 import { NextIntlClientProvider } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
-
 import { publicUmamiConfig } from '@/analytics/umami-config'
 import { CdnFontAwesome } from '@/components/cdn-font-awesome'
 import { GlobalMusicPlayer } from '@/components/global-music-player'
 import { MusicPlayerProvider } from '@/components/music-player-provider'
+import { QuickSearch } from '@/components/quick-search'
 import { environment } from '@/server/environment'
 import { serializeStructuredData } from '@/web/seo'
 
-import 'katex/dist/katex.min.css'
 import './globals.css'
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,11 +26,24 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const locale = await getLocale()
   const messages = await getMessages()
-  const publicMessages = Object.fromEntries(
-    Object.entries(messages).filter(
-      ([namespace]) => !['HealthPlan', 'Health', 'HealthActivity', 'Weight'].includes(namespace),
+  const publicMessages = {
+    Personal: messages.Personal,
+    Web: Object.fromEntries(
+      Object.entries(messages.Web).filter(
+        ([key]) =>
+          ![
+            'start',
+            'startDefaults',
+            'stats',
+            'moreDirectory',
+            'musicManage',
+            'information',
+            'portfolio',
+            'special',
+          ].includes(key),
+      ),
     ),
-  )
+  }
   const t = await getTranslations('Web')
 
   return (
@@ -54,6 +66,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <CdnFontAwesome />
         <NextIntlClientProvider messages={publicMessages}>
           <MusicPlayerProvider>
+            <QuickSearch />
             {children}
             <GlobalMusicPlayer />
           </MusicPlayerProvider>

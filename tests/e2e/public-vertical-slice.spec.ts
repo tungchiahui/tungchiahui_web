@@ -277,7 +277,7 @@ test('renders safe runtime Markdown, Shiki, anchors, links, images and Unicode',
 test('keeps mobile primary navigation and Wiki document/TOC drawers usable', async ({ page }) => {
   await page.setViewportSize({ height: 844, width: 390 })
   await page.goto('/wiki/2023-10-05-cplusplus-jiao-xue/0200-c-kai-fa-huan-jing-da-jian-yu-ce-shi')
-  const playerBox = await page.getByTestId('music-player').boundingBox()
+  const playerBox = await page.getByTestId('music-disc').boundingBox()
   expect(playerBox).not.toBeNull()
   if (playerBox) expect(844 - (playerBox.y + playerBox.height)).toBeLessThanOrEqual(24)
   const readerToolsBox = await page.locator('.article-mobile-tools').boundingBox()

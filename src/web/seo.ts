@@ -46,7 +46,11 @@ export function pageMetadata(
   return {
     title,
     description,
-    alternates: { canonical: url, languages: languageAlternates(base, path) },
+    alternates: {
+      canonical: url,
+      languages: languageAlternates(base, path),
+      types: { 'application/rss+xml': new URL('/rss.xml?locale=' + locale, base) },
+    },
     robots: { index: !input.noIndex, follow: true },
     openGraph: {
       title,

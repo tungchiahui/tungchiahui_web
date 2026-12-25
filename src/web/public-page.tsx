@@ -24,11 +24,11 @@ import { BlogIndex, LockedBlogEntry } from '@/components/blog-index'
 import { BookmarkWorkspace } from '@/components/bookmark-workspace'
 import { CareerShell } from '@/components/career-shell'
 import { ContentLink } from '@/components/content-link'
+import { MathStyles, TechTracker } from '@/components/deferred-content'
 import { LockedWikiDocument } from '@/components/locked-wiki-document'
 import { MoreDirectory } from '@/components/more-directory'
 import { MusicManagement } from '@/components/music-management'
 import { MusicPage } from '@/components/music-page'
-import { TechTracker } from '@/components/personal/tech-tracker'
 import { WeightTracker } from '@/components/personal/weight-tracker'
 import { ReadingTools } from '@/components/reading-tools'
 import { SiteShell } from '@/components/site-shell'
@@ -69,6 +69,7 @@ import {
   wikiDocumentKey,
 } from './content-compatibility'
 import { ProjectDetailFrame, ProjectsPage } from './project-pages'
+import { LibraryView, ReadingNotes, RelatedReading } from './reading-panel'
 import {
   type PublicRouteContext,
   publicPath,
@@ -719,7 +720,11 @@ async function SearchPage({
   context,
   queryInput,
   typeInput,
+  topic,
+  view,
 }: Readonly<{
+  view: string | undefined
+  topic: string | undefined
   context: PublicRouteContext
   queryInput: string | undefined
   typeInput: string | undefined
@@ -756,7 +761,7 @@ async function SearchPage({
         >
           <input
             aria-label={t('searchPlaceholder')}
-            className="min-w-0 flex-1 rounded-xl border bg-background px-4 py-3"
+            className="w-full min-w-0 rounded-xl border bg-background px-4 py-3 sm:flex-1"
             defaultValue={query}
             maxLength={200}
             name="q"
@@ -766,7 +771,7 @@ async function SearchPage({
           />
           <select
             aria-label={t('searchType')}
-            className="rounded-xl border bg-background px-4 py-3"
+            className="min-w-0 flex-1 rounded-xl border bg-background px-4 py-3 sm:flex-none"
             defaultValue={contentType ?? ''}
             name="type"
           >
@@ -785,7 +790,25 @@ async function SearchPage({
         </form>
       </search>
       {results === undefined ? (
-        <p className="mt-8 text-muted-foreground">{t('searchPrompt')}</p>
+        <>
+          <nav className="mt-5 flex gap-5 text-sm text-primary">
+            {(['graph', 'timeline'] as const).map((key) => (
+              <Link
+                className="hover:underline aria-current:font-bold"
+                key={key}
+                aria-current={view === key ? 'page' : undefined}
+                href={withLocalePrefix('/search', context) + '?view=' + key}
+              >
+                {t(key)}
+              </Link>
+            ))}
+          </nav>
+          {view === 'graph' || view === 'timeline' ? (
+            <LibraryView topic={topic} context={context} graph={view === 'graph'} />
+          ) : (
+            <p className="mt-8 text-muted-foreground">{t('searchPrompt')}</p>
+          )}
+        </>
       ) : results.length === 0 ? (
         <p className="mt-8 rounded-xl border p-5 text-muted-foreground">{t('searchEmpty')}</p>
       ) : (
@@ -903,6 +926,9 @@ async function ArticlePage({
           ) : null}
           <span>{t('readingTime', { minutes: rendered.readingMinutes })}</span>
         </div>
+        {document.contentType !== 'project' ? (
+          <ReadingNotes context={context} document={document} />
+        ) : null}
         {presentationState === 'source' || presentationState === 'translated' ? null : (
           <p
             className="mt-4 rounded-lg border bg-muted/40 px-3 py-2 text-muted-foreground text-sm"
@@ -922,6 +948,7 @@ async function ArticlePage({
           variant="detail"
         />
       </header>
+      {rendered.html.includes('class="katex') ? <MathStyles /> : null}
       <ArticleReader
         {...(publicDocument && document.contentType !== 'project'
           ? { reading: { id: document.id, type: document.contentType, locale: context.locale } }
@@ -940,6 +967,9 @@ async function ArticlePage({
           tableOfContents: t('tableOfContents'),
         }}
       />
+      {publicDocument && document.contentType !== 'project' ? (
+        <RelatedReading context={context} document={document} />
+      ) : null}
       <nav className="mt-12 grid gap-3 border-t pt-6 sm:grid-cols-2">
         {previous ? (
           <ContentLink
@@ -1047,13 +1077,36 @@ export async function renderPublicPage(
   else if (path === '/wiki')
     page = <ContentList contentType="wiki" context={context} queryInput={query} />
   else if (path === '/search')
-    page = <SearchPage context={context} queryInput={query} typeInput={type} />
+    page = (
+      <SearchPage
+        topic={typeof searchParameters.topic === 'string' ? searchParameters.topic : undefined}
+        view={typeof searchParameters.view === 'string' ? searchParameters.view : undefined}
+        context={context}
+        queryInput={query}
+        typeInput={type}
+      />
+    )
   else if (path.startsWith('/blog/') || path.startsWith('/wiki/') || path.startsWith('/projects/'))
     page = <ArticlePage context={context} path={path} />
   else {
     const special = specialPageSlugSchema.safeParse(segments.length === 1 ? segments[0] : undefined)
     if (!special.success) notFound()
     page = <SpecialPage context={context} slug={special.data} />
+  }
+  const scopes: Record<string, readonly string[]> = {
+    '/start': ['start', 'startDefaults'],
+    '/stats': ['stats'],
+    '/more': ['moreDirectory'],
+    '/music': ['music', 'musicManage'],
+    '/music/manage': ['musicManage'],
+  }
+  const keys = scopes[path]
+  if (keys || path === '/tech-footprint') {
+    const { Web, Tech, TechEdit, Roadmap, Personal } = await getMessages({ locale: context.locale })
+    const subset = keys
+      ? { Web: Object.fromEntries(Object.entries(Web).filter(([key]) => keys.includes(key))) }
+      : { Tech, TechEdit, Roadmap, Personal }
+    page = <NextIntlClientProvider messages={subset}>{page}</NextIntlClientProvider>
   }
   if (path === '/start') return page
   if (

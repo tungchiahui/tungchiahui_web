@@ -669,7 +669,18 @@
       "providerPaused": "Meting 连续 3 首未返回可验证音频，已暂停该接口检测，剩余 {count} 首未检测。CDN 单独检测并保留结果；请稍后重试或选少量歌曲核实。",
       "metingProblems": "原始接口异常／待复查",
       "scanDoneMeting": "原始接口检测完成；网站当前音源结果独立保留。"
-    }
+    },
+    "searchFailed": "暂时无法搜索，请稍后重试。",
+    "rss": "订阅博客 RSS",
+    "environment": "适用环境",
+    "verified": "最后验证于 {date}",
+    "outdated": "距上次验证或更新已超过一年，请核对当前版本的配置和命令。",
+    "related": "延伸阅读",
+    "timeline": "项目与文章时间线",
+    "graph": "知识图谱",
+    "connections": "共同主题与文章引用",
+    "reference": "文章引用",
+    "backlink": "引用本文"
   },
   "Personal": {
     "checking": "正在检查登录…",
