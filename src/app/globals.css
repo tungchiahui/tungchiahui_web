@@ -2823,11 +2823,19 @@ a.cv-project:hover h3 {
 }
 
 .reader-copy-section {
-  display: block;
-  margin-block: 0.25rem 0.75rem;
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 0.5rem;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  font-weight: 400;
   font-size: 0.75rem;
   color: var(--muted-foreground);
   cursor: pointer;
+}
+.reader-copy-section:empty::before {
+  content: "#";
+  font-size: 1rem;
 }
 .reader-copy-section:hover,
 .reader-copy-section:focus-visible {

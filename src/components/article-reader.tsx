@@ -211,14 +211,15 @@ export function ArticleReader({
         const button = document.createElement('button')
         button.type = 'button'
         button.className = 'reader-copy-section'
-        button.textContent = initial
+        button.title = initial
+        button.setAttribute('aria-label', initial)
         button.setAttribute('aria-live', 'polite')
         button.addEventListener('click', () => {
           const url = new URL(window.location.pathname, window.location.origin)
           url.hash = encodeURIComponent(heading.id)
-          void showCopy(button, url.href, initial)
+          void showCopy(button, url.href, '')
         })
-        heading.after(button)
+        heading.append(button)
         cleanup.push(() => button.remove())
       }
     }
