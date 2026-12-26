@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
-import { searchRequestSchema, searchResponseSchema } from '../../src/search/contracts'
+import {
+  cacheableSearch,
+  searchRequestSchema,
+  searchResponseSchema,
+} from '../../src/search/contracts'
 import {
   extractSearchableMarkdown,
   materializeSearchProjection,
 } from '../../src/search/materialization'
-import { createSearchSnippet } from '../../src/search/repository'
+import { createSearchSnippet, technicalTerm } from '../../src/search/repository'
 import { documentFieldSourceHash } from '../../src/translation/document-fields'
 import { publicSearchCachePolicy, searchLocaleCacheTag } from '../../src/web/cache-policy'
 
@@ -108,4 +112,19 @@ describe('PGroonga search contracts and materialization', () => {
     expect(publicSearchCachePolicy.ttl).toBeNull()
     expect(publicSearchCachePolicy.edgeAndOpenResty).toBe('no-store')
   })
+})
+
+it('bounds persisted search keys and recognizes technical term boundaries', () => {
+  const request = searchRequestSchema.parse({ locale: 'zh-cn', query: 'ROS' })
+  expect(cacheableSearch(request)).toBe(true)
+  expect(cacheableSearch({ ...request, limit: 6 })).toBe(false)
+  expect(cacheableSearch({ ...request, offset: 20 })).toBe(false)
+  expect(cacheableSearch({ ...request, query: 'arbitrary' })).toBe(false)
+  for (const term of ['ROS', 'ROS2', 'ROS 2', 'C++', 'Qt', 'CAN', 'STM32', 'Docker']) {
+    const pattern = technicalTerm(term)
+    if (!pattern) throw new Error('missing term')
+    expect(new RegExp(pattern, 'i').test('学习' + term + '教程')).toBe(true)
+    expect(new RegExp(pattern, 'i').test('I' + term + 'X')).toBe(false)
+  }
+  expect(technicalTerm('.*')).toBeNull()
 })

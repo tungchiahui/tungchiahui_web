@@ -13,6 +13,7 @@ export function QuickSearch() {
   const locale = useLocale()
   const path = usePathname()
   const t = useTranslations('Web')
+  const [composing, setComposing] = useState(false)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<readonly SearchResult[]>([])
   const [status, setStatus] = useState<
@@ -44,6 +45,7 @@ export function QuickSearch() {
     return () => document.removeEventListener('keydown', shortcut)
   }, [])
   useEffect(() => {
+    if (composing) return
     const q = query.trim()
     setResults([])
     if (!q) {
@@ -70,12 +72,15 @@ export function QuickSearch() {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [query, locale])
+  }, [query, locale, composing])
   return (
     <dialog
       ref={dialog}
       aria-label={t('searchTitle')}
-      onClose={() => setQuery('')}
+      onClose={() => {
+        setComposing(false)
+        setQuery('')
+      }}
       className="fixed inset-x-0 top-[12dvh] mx-auto max-h-[76dvh] w-[min(38rem,94vw)] rounded-2xl border bg-background text-foreground shadow-xl backdrop:bg-black/45"
     >
       <form
@@ -85,6 +90,8 @@ export function QuickSearch() {
       >
         <input
           ref={input}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           name="q"

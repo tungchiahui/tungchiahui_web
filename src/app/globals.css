@@ -2821,3 +2821,21 @@ a.cv-project:hover h3 {
     break-after: avoid;
   }
 }
+
+.reader-copy-section {
+  display: block;
+  margin-block: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.reader-copy-section:hover,
+.reader-copy-section:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
+}
+@media print {
+  .reader-copy-section {
+    display: none;
+  }
+}

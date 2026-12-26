@@ -12,6 +12,7 @@ vi.mock('next/link', () => ({
 }))
 
 import { ContentLink } from '@/components/content-link'
+import { ReadingTools, SaveArticle } from '@/components/reading-tools'
 import { TrafficMetrics } from '@/components/traffic-metrics'
 import { materializePublicDocument, summarizePublicDocument } from '@/server/public-content'
 import { documentSummary, groupWikiDocuments } from '@/web/content-compatibility'
@@ -129,4 +130,24 @@ describe('reader work and request budgets', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(screen.getByText(/浏览量/)).toHaveTextContent('3')
   })
+})
+
+it('saves only public IDs and resolves later links against the current list', () => {
+  const id = crypto.randomUUID()
+  const key = 'read-later-v1:blog:zh-cn'
+  const view = render(<SaveArticle reading={{ id, type: 'blog', locale: 'zh-cn' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'readLater' }))
+  expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual([id])
+  view.unmount()
+  render(
+    <>
+      <a href="/blog/sample" data-reading-id={id}>
+        <h2>Example</h2>
+      </a>
+      <ReadingTools type="blog" locale="zh-cn" searching={false} />
+    </>,
+  )
+  expect(screen.getAllByText('Example')).toHaveLength(2)
+  fireEvent.click(screen.getByText('clearLater'))
+  expect(localStorage.getItem(key)).toBeNull()
 })

@@ -80,17 +80,27 @@ export function useReaderNavigation(
           window.scrollY + heading.getBoundingClientRect().top - offset,
         ),
       )
+    const currentHeading = () => {
+      let low = 0,
+        high = nodes.length
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2)
+        const node = nodes[mid]
+        if (node && node.getBoundingClientRect().top <= offset + 24) low = mid + 1
+        else high = mid
+      }
+      return nodes[Math.max(0, low - 1)]
+    }
     const updateReadingPosition = () => {
-      const maximum = document.documentElement.scrollHeight - window.innerHeight
-      document.documentElement.style.setProperty(
-        '--reading-progress',
-        `${maximum <= 0 ? 100 : Math.min(100, (window.scrollY / maximum) * 100)}%`,
-      )
+      const bounds = content.getBoundingClientRect()
+      const distance = bounds.height - Math.max(0, window.innerHeight - offset)
+      const fraction =
+        distance <= 0
+          ? Number(bounds.bottom <= window.innerHeight)
+          : Math.max(0, Math.min(1, (offset - bounds.top) / distance))
+      document.documentElement.style.setProperty('--reading-progress', String(fraction * 100) + '%')
       // Keep the destination highlighted while images settle, avoiding intermediate TOC flashes.
-      const active =
-        navigation?.heading ??
-        nodes.findLast((heading) => heading.getBoundingClientRect().top <= offset + 24) ??
-        nodes[0]
+      const active = navigation?.heading ?? currentHeading()
       setActiveId(active?.id)
     }
     const correctPosition = () => {

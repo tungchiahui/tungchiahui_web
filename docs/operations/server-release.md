@@ -423,3 +423,10 @@ TCR_PULL_PASSWORD=anonymous
 [数据库镜像维护](postgres-image-maintenance.md#受审计入口与生产授权清单)切换。
 暂停 TCR 可以在服务器显式设置空的 `TUNGCHIAHUI_TCR_REGISTRY=`，
 并在 GitHub 将 `TCR_SYNC_ENABLED` 设为 `false`。
+
+## 并行验证
+
+verify/ 下的分支运行独立只读验证工作流，不触发制品发布。基础设施与恢复测试分别在全新 runner
+构建自己的隔离测试镜像，均通过后完整门禁才放行。每日同样执行这两项。主发布保持既有分级策略，
+语言目录按真实小写路径匹配。component_plan 区分允许复用、来源是否改变与远端镜像存在性。
+记录各阶段耗时，分别核对 GitHub 发布、镜像副本和服务器部署回执。回退需一并还原工作流和门禁策略。

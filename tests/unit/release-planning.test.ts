@@ -101,10 +101,17 @@ describe('graded release checks', () => {
   it('only takes the short paths for an explicit public-interface or documentation diff', () => {
     expect(classifyReleaseImpact(['docs/operations/server-release.md', 'README.md'])).toBe('docs')
     expect(
-      classifyReleaseImpact(['src/components/article-reader.tsx', 'messages/zh-CN.json']),
+      classifyReleaseImpact([
+        'src/components/article-reader.tsx',
+        'messages/zh-cn.json',
+        'messages/zh-hk.json',
+        'messages/zh-tw.json',
+        'messages/en-us.json',
+      ]),
     ).toBe('ui')
     expect(classifyReleaseImpact(['src/app/globals.css', 'docs/example.md'])).toBe('ui')
     for (const path of [
+      'messages/zh-CN.json',
       'AGENTS.md',
       'pnpm-lock.yaml',
       'src/components/account-button.tsx',
@@ -129,6 +136,7 @@ describe('graded release checks', () => {
       integration: 'success',
       migration: 'success',
       infrastructure: 'success',
+      recovery: 'success',
     }
     expect(qualityGatePassed('full', all)).toBe(true)
     expect(
@@ -141,9 +149,11 @@ describe('graded release checks', () => {
         integration: 'skipped',
         migration: 'skipped',
         infrastructure: 'skipped',
+        recovery: 'skipped',
       }),
     ).toBe(true)
     for (const status of ['failure', 'cancelled', 'skipped', undefined]) {
+      expect(qualityGatePassed('full', { ...all, recovery: status })).toBe(false)
       expect(qualityGatePassed('full', { ...all, infrastructure: status })).toBe(false)
       expect(qualityGatePassed('ui', { ...all, integration: status })).toBe(false)
     }

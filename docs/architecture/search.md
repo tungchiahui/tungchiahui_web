@@ -82,3 +82,10 @@ Phase 10 Ranking 固定使用 Title 16、Heading 8、Metadata 4、Body 2 的 PGr
 ## 未来评估
 
 如果未来 Corpus 或 Ranking Requirement 超出 PostgreSQL + PGroonga 能力，在引入专门 Search Service 前先创建 ADR。
+
+## 结果分页及技术词
+
+独立搜索页每页 20 条，多读一条判断是否有下一页。使用正整数 page 参数，保留 q、type 和语言。
+在 PGroonga 已召回的结果中，精确标题优先，技术词按完整词边界提高标题、标题层级、元数据与正文权重，
+仍保留弱匹配。查询只传回生成片段的目标字段。八秒 statement_timeout 仅应用于只读搜索事务。
+对照 search_query_executed 的连接等待、返回字节及总耗时评估变化。重建任务不使用该预算。

@@ -37,11 +37,9 @@ const sourceRowSchema = z.object({
 })
 
 const searchRowSchema = z.object({
-  body: z.string(),
+  snippet_source: z.string(),
   content_type: contentTypeSchema,
-  headings: z.string(),
   matched_context: z.enum(['title', 'heading', 'body', 'metadata']),
-  metadata: z.string(),
   route_path: z.string().startsWith('/'),
   score: z.number().finite().nonnegative(),
   title: z.string().min(1),
@@ -49,6 +47,18 @@ const searchRowSchema = z.object({
 
 function localeRoute(locale: Locale, routePath: string) {
   return `/${locale}${routePath}`
+}
+
+// Only fixed syntax or bounded ASCII identifiers can enter the SQL regex.
+export function technicalTerm(query: string) {
+  const term = /^ros ?[12]?$/iu.test(query)
+    ? 'ros( ?[12])?'
+    : query.toLowerCase() === 'c++'
+      ? 'c[+][+]'
+      : /^[a-zA-Z][a-zA-Z0-9]{1,15}$/u.test(query)
+        ? query
+        : null
+  return term === null ? null : '(^|[^a-zA-Z0-9])' + term + '([^a-zA-Z0-9]|$)'
 }
 
 function compactText(value: string) {
@@ -266,18 +276,23 @@ export class SearchIndexRepository {
     const request = searchRequestSchema.parse(input)
     const startedAt = performance.now()
     const client = await this.#client.pool.connect()
+    const acquiredAt = performance.now()
     let rowInputs: unknown[] = []
     try {
       await client.query('BEGIN READ ONLY')
       await client.query('SET LOCAL ROLE site_app')
       await client.query('SET LOCAL search_path TO app, public')
+      await client.query("SET LOCAL statement_timeout = '8s'")
       const result = await client.query(
-        `SELECT title,
+        `WITH ranked AS (SELECT title,
                 route_path,
                 content_type,
-                headings,
-                body,
-                metadata,
+                headings, body, metadata,source_updated_at,
+                lower(title)=lower($1::text) AS exact_title,
+                CASE WHEN $6::text IS NULL THEN 0
+                     WHEN title ~* $6 THEN 3
+                     WHEN headings ~* $6 OR metadata ~* $6 THEN 2
+                     WHEN body ~* $6 THEN 1 ELSE 0 END AS term_rank,
                 CASE
                   WHEN lower(title) = lower($1::text) OR title &@ $1::text THEN 'title'
                   WHEN headings &@ $1::text THEN 'heading'
@@ -291,12 +306,24 @@ export class SearchIndexRepository {
             AND ($3::app.content_type IS NULL OR content_type = $3::app.content_type)
             AND ARRAY[title, headings, body, metadata] &@
                 ($1::text, ARRAY[16, 8, 2, 4], 'search_documents_full_text_idx')::pgroonga_full_text_search_condition
-          ORDER BY (lower(title) = lower($1::text)) DESC,
+          ORDER BY exact_title DESC,term_rank DESC,
                    score DESC,
                    source_updated_at DESC NULLS LAST,
                    route_path ASC
-          LIMIT $4`,
-        [request.query, request.locale, request.contentType ?? null, request.limit],
+          LIMIT $4 OFFSET $5)
+          SELECT title,route_path,content_type,matched_context,score,
+                 CASE matched_context WHEN 'title' THEN title WHEN 'heading' THEN headings
+                    WHEN 'body' THEN body ELSE metadata END AS snippet_source
+          FROM ranked
+          ORDER BY exact_title DESC,term_rank DESC,score DESC,source_updated_at DESC NULLS LAST,route_path ASC`,
+        [
+          request.query,
+          request.locale,
+          request.contentType ?? null,
+          request.limit,
+          request.offset ?? 0,
+          technicalTerm(request.query),
+        ],
       )
       rowInputs = result.rows
       await client.query('COMMIT')
@@ -308,14 +335,6 @@ export class SearchIndexRepository {
     }
     const results = rowInputs.map((rowInput) => {
       const row = searchRowSchema.parse(rowInput)
-      const snippetSource =
-        row.matched_context === 'title'
-          ? row.title
-          : row.matched_context === 'heading'
-            ? row.headings
-            : row.matched_context === 'body'
-              ? row.body
-              : row.metadata
       return Object.freeze(
         searchResultSchema.parse({
           contentType: row.content_type,
@@ -323,7 +342,7 @@ export class SearchIndexRepository {
           matchedContext: row.matched_context,
           route: localeRoute(request.locale, row.route_path),
           score: row.score,
-          snippet: createSearchSnippet(snippetSource, request.query),
+          snippet: createSearchSnippet(row.snippet_source, request.query),
           title: row.title,
         }),
       )
@@ -332,6 +351,8 @@ export class SearchIndexRepository {
       JSON.stringify({
         durationMilliseconds: Math.round(performance.now() - startedAt),
         event: 'search_query_executed',
+        poolWaitMs: Math.round(acquiredAt - startedAt),
+        resultBytes: Buffer.byteLength(JSON.stringify(rowInputs)),
         contentType: request.contentType ?? 'all',
         locale: request.locale,
         resultCount: results.length,

@@ -188,8 +188,37 @@ jobs:
           cache: pnpm
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
-      - name: Production foundation, recovery and blue-green tests
-        run: pnpm run test:infra && pnpm run test:recovery
+      - name: Production foundation and blue-green tests
+        run: pnpm run test:infra
+
+  quality-recovery:
+    name: quality-recovery
+    needs: resolve-release
+    if: needs.resolve-release.outputs.quality_mode == 'full'
+    concurrency:
+      group: application-quality-recovery-${{ github.ref }}-${{ github.event_name }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out approved release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve-release.outputs.git_sha }}
+      - name: Install pnpm
+        uses: pnpm/action-setup@008330803749db0355799c700092d9a85fd074e9 # v6.0.9
+        with:
+          version: 11.23.0
+          run_install: false
+      - name: Install Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Backup and recovery tests
+        run: pnpm run test:recovery
 
   quality-integration:
     name: quality-integration
@@ -258,6 +287,7 @@ jobs:
       - quality-static
       - quality-unit
       - quality-infrastructure
+      - quality-recovery
       - quality-integration
       - quality-migration
     if: always()
@@ -277,6 +307,7 @@ jobs:
           QUALITY_MODE: ${{ needs.resolve-release.outputs.quality_mode }}
           STATIC_RESULT: ${{ needs.quality-static.result }}
           UNIT_RESULT: ${{ needs.quality-unit.result }}
+          RECOVERY_RESULT: ${{ needs.quality-recovery.result }}
           INFRASTRUCTURE_RESULT: ${{ needs.quality-infrastructure.result }}
           INTEGRATION_RESULT: ${{ needs.quality-integration.result }}
           MIGRATION_RESULT: ${{ needs.quality-migration.result }}

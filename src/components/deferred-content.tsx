@@ -18,3 +18,23 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
   const Tracker = locale === 'zh-hk' || locale === 'zh-tw' ? RegionalTracker : StandardTracker
   return <Tracker initial={initial} />
 }
+
+export const BookmarkWorkspace = dynamic(() =>
+  import('./bookmark-workspace').then((m) => m.BookmarkWorkspace),
+)
+
+export const MusicManagement = dynamic(() =>
+  import('./music-management').then((m) => m.MusicManagement),
+)
+
+export const WeightTracker = dynamic(() =>
+  import('./personal/weight-tracker').then((m) => m.WeightTracker),
+)
+
+export const StatsDashboard = dynamic(() =>
+  import('./stats-dashboard').then((m) => m.StatsDashboard),
+)
+
+export const MusicPage = dynamic(() => import('./music-page').then((m) => m.MusicPage))
+
+export const MoreDirectory = dynamic(() => import('./more-directory').then((m) => m.MoreDirectory))

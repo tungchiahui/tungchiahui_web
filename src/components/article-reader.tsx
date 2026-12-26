@@ -23,12 +23,37 @@ type ReaderLabels = Readonly<{
   close: string
   codeCopied: string
   copyCode: string
+  copySection?: string
+  copyError?: string
   documentNavigation: string
   jumpChapter?: string
   noChapter?: string
   imagePreview: string
   tableOfContents: string
 }>
+
+export async function copyReaderText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const textarea = document.createElement('textarea')
+    const focused = document.activeElement
+    try {
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.append(textarea)
+      textarea.select()
+      return document.execCommand('copy') === true
+    } catch {
+      return false
+    } finally {
+      textarea.remove()
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
+    }
+  }
+}
 
 function getCodeLanguage(pre: HTMLPreElement) {
   const languageClass = Array.from(pre.querySelector('code')?.classList ?? []).find((className) =>
@@ -164,6 +189,39 @@ export function ArticleReader({
     const content = contentRef.current
     if (!content || !html) return
     const cleanup: Array<() => void> = []
+    const timers = new Map<HTMLButtonElement, number>()
+    cleanup.push(() => {
+      for (const id of timers.values()) window.clearTimeout(id)
+    })
+    async function showCopy(button: HTMLButtonElement, text: string, initial: string) {
+      const ok = await copyReaderText(text)
+      if (!button.isConnected) return
+      window.clearTimeout(timers.get(button))
+      button.textContent = ok ? labels.codeCopied : (labels.copyError ?? initial)
+      timers.set(
+        button,
+        window.setTimeout(() => {
+          button.textContent = initial
+        }, 2000),
+      )
+    }
+    if (labels.copySection && reading) {
+      const initial = labels.copySection
+      for (const heading of content.querySelectorAll<HTMLElement>('[data-heading-anchor][id]')) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'reader-copy-section'
+        button.textContent = initial
+        button.setAttribute('aria-live', 'polite')
+        button.addEventListener('click', () => {
+          const url = new URL(window.location.pathname, window.location.origin)
+          url.hash = encodeURIComponent(heading.id)
+          void showCopy(button, url.href, initial)
+        })
+        heading.after(button)
+        cleanup.push(() => button.remove())
+      }
+    }
     for (const pre of content.querySelectorAll('pre')) {
       const wrapper = document.createElement('div')
       wrapper.className = 'code-block'
@@ -178,25 +236,7 @@ export function ArticleReader({
       button.type = 'button'
       button.className = 'code-copy-button'
       button.textContent = labels.copyCode
-      const copy = async () => {
-        const source = pre.textContent ?? ''
-        try {
-          await navigator.clipboard.writeText(source)
-        } catch {
-          const textarea = document.createElement('textarea')
-          textarea.value = source
-          textarea.style.position = 'fixed'
-          textarea.style.opacity = '0'
-          document.body.append(textarea)
-          textarea.select()
-          document.execCommand('copy')
-          textarea.remove()
-        }
-        button.textContent = labels.codeCopied
-        window.setTimeout(() => {
-          button.textContent = labels.copyCode
-        }, 1_500)
-      }
+      const copy = () => showCopy(button, pre.textContent ?? '', labels.copyCode)
       button.addEventListener('click', copy)
       toolbar.append(language, button)
       wrapper.append(toolbar, pre)
@@ -253,7 +293,15 @@ export function ArticleReader({
     return () => {
       for (const dispose of cleanup) dispose()
     }
-  }, [html, labels.codeCopied, labels.copyCode, router])
+  }, [
+    html,
+    labels.codeCopied,
+    labels.copyCode,
+    labels.copySection,
+    labels.copyError,
+    reading,
+    router,
+  ])
 
   useEffect(() => {
     if (!drawer) return

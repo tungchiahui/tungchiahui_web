@@ -104,6 +104,7 @@ function requireReleaseJobStructure(
     'quality-static',
     'quality-unit',
     'quality-infrastructure',
+    'quality-recovery',
     'quality-integration',
     'quality-migration',
   ]
@@ -119,7 +120,7 @@ function requireReleaseJobStructure(
       message: 'Quality gate must fail closed across every parallel quality job',
     })
   }
-  for (const name of ['quality-infrastructure', 'quality-migration']) {
+  for (const name of ['quality-infrastructure', 'quality-recovery', 'quality-migration']) {
     if (requireJob(name)?.if !== "needs.resolve-release.outputs.quality_mode == 'full'")
       issues.push({ file: 'release.yml', message: `${name} must require the full impact gate` })
   }
@@ -251,7 +252,9 @@ export function analyzeWorkflowPolicies(root: string): readonly WorkflowPolicyIs
   requireFragments(issues, 'host-release-diagnostics-verification.yml', verification.source, [
     "cron: '0 20 * * *'",
     'contents: read',
-    'pnpm run test:infra && pnpm run test:recovery',
+    'pnpm run test:infra',
+    'pnpm run test:recovery',
+    'RECOVERY_RESULT:',
     'pnpm run test:migration',
   ])
   rejectFragments(issues, 'host-release-diagnostics-verification.yml', verification.source, [
@@ -296,7 +299,9 @@ export function analyzeWorkflowPolicies(root: string): readonly WorkflowPolicyIs
     'pnpm run check:drizzle',
     'pnpm run typecheck',
     'pnpm run test:unit',
-    'pnpm run test:infra && pnpm run test:recovery',
+    'pnpm run test:infra',
+    'pnpm run test:recovery',
+    'RECOVERY_RESULT:',
     'pnpm run test:integration',
     'pnpm run test:migration',
     'pnpm run renovate:validate',

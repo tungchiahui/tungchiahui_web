@@ -77,3 +77,10 @@ Runtime `SITE_BASE_URL` 派生，禁止把 Build Host 或 Request Host 当作 Pr
 - Observability
 
 不得增加未追踪的临时 In-memory Cache，从而造成 Multi-slot 不一致。
+
+## 搜索缓存准入
+
+当前实现只持久缓存固定常用词表、首屏和约定条数的组合，键还包含内容类型及内容可见性版本。
+快捷输入、非首屏、任意查询和自定义条数直接通过同一 PostgreSQL 搜索服务读取，仍保持 HTTP no-store。
+每次可见性版本变化会产生新键，继续观察容量；既有 locale 标签失效与权限校验不变。
+渲染缓存保留 gzip 表示，压缩和解压改用异步 zlib。无数据库迁移，旧槽回滚无需转换缓存。
