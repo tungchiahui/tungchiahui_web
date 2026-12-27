@@ -12,6 +12,10 @@ import {
   type SearchSourceDocument,
 } from './materialization'
 
+import { technicalTerm, termIndex } from './terms'
+
+export { technicalTerm } from './terms'
+
 const sourceRowSchema = z.object({
   content_type: contentTypeSchema,
   document_id: z.uuid(),
@@ -49,18 +53,6 @@ function localeRoute(locale: Locale, routePath: string) {
   return `/${locale}${routePath}`
 }
 
-// Only fixed syntax or bounded ASCII identifiers can enter the SQL regex.
-export function technicalTerm(query: string) {
-  const term = /^ros ?[12]?$/iu.test(query)
-    ? 'ros( ?[12])?'
-    : query.toLowerCase() === 'c++'
-      ? 'c[+][+]'
-      : /^[a-zA-Z][a-zA-Z0-9]{1,15}$/u.test(query)
-        ? query
-        : null
-  return term === null ? null : '(^|[^a-zA-Z0-9])' + term + '([^a-zA-Z0-9]|$)'
-}
-
 function compactText(value: string) {
   return value.replaceAll(/\s+/gu, ' ').trim()
 }
@@ -70,7 +62,7 @@ export function createSearchSnippet(valueInput: unknown, queryInput: unknown, wi
   const query = compactText(z.string().min(1).parse(queryInput))
   const safeWidth = z.number().int().min(80).max(400).parse(width)
   if (value.length <= safeWidth) return value
-  const index = value.toLocaleLowerCase().indexOf(query.toLocaleLowerCase())
+  const index = termIndex(value, query)
   const start = index < 0 ? 0 : Math.max(0, index - Math.floor((safeWidth - query.length) / 2))
   const end = Math.min(value.length, start + safeWidth)
   return `${start > 0 ? '…' : ''}${value.slice(start, end).trim()}${end < value.length ? '…' : ''}`
@@ -201,6 +193,11 @@ export class SearchIndexRepository {
       await client.query('BEGIN')
       await client.query('SET LOCAL ROLE site_content_worker')
       const result = await work(client)
+      // Every completed projection refresh is a publication boundary for both slots.
+      // The signed path/tag hook still handles route invalidation on the active slot.
+      await client.query(
+        'UPDATE app.content_visibility_revision SET revision = revision + 1 WHERE singleton',
+      )
       await client.query('COMMIT')
       return result
     } catch (error: unknown) {
@@ -251,6 +248,7 @@ export class SearchIndexRepository {
     const requestedLocales = [
       ...new Set(localeInputs.map((locale) => localeSchema.parse(locale))),
     ].toSorted()
+    if (!requestedLocales.length) return 0
     return this.#workerTransaction(async (client) => {
       for (const locale of requestedLocales) {
         await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [
@@ -293,12 +291,6 @@ export class SearchIndexRepository {
                      WHEN title ~* $6 THEN 3
                      WHEN headings ~* $6 OR metadata ~* $6 THEN 2
                      WHEN body ~* $6 THEN 1 ELSE 0 END AS term_rank,
-                CASE
-                  WHEN lower(title) = lower($1::text) OR title &@ $1::text THEN 'title'
-                  WHEN headings &@ $1::text THEN 'heading'
-                  WHEN body &@ $1::text THEN 'body'
-                  ELSE 'metadata'
-                END AS matched_context,
                 (CASE WHEN lower(title) = lower($1::text) THEN 1000.0 ELSE 0.0 END +
                  pgroonga_score(tableoid, ctid))::double precision AS score
            FROM app.search_documents
@@ -310,11 +302,25 @@ export class SearchIndexRepository {
                    score DESC,
                    source_updated_at DESC NULLS LAST,
                    route_path ASC
-          LIMIT $4 OFFSET $5)
+          LIMIT $4 OFFSET $5),
+          contextual AS MATERIALIZED (
+            SELECT ranked.*,
+              CASE WHEN exact_title OR term_rank = 3 THEN 'title'
+                   WHEN term_rank = 2 THEN CASE WHEN headings ~* $6 THEN 'heading' ELSE 'metadata' END
+                   WHEN term_rank = 1 THEN 'body'
+                   WHEN title &@ $1::text THEN 'title'
+                   WHEN headings &@ $1::text THEN 'heading'
+                   WHEN body &@ $1::text THEN 'body'
+                   ELSE 'metadata' END AS matched_context
+            FROM ranked)
           SELECT title,route_path,content_type,matched_context,score,
                  CASE matched_context WHEN 'title' THEN title WHEN 'heading' THEN headings
-                    WHEN 'body' THEN body ELSE metadata END AS snippet_source
-          FROM ranked
+                    WHEN 'body' THEN CASE WHEN octet_length(body) <= 640 THEN body
+                      ELSE substr(body,greatest(1,
+                        (CASE WHEN term_rank = 1 THEN regexp_instr(body,$6,1,1,0,'i')
+                         ELSE strpos(lower(body),lower($1::text)) END) - 220),640) END
+                    ELSE metadata END AS snippet_source
+          FROM contextual
           ORDER BY exact_title DESC,term_rank DESC,score DESC,source_updated_at DESC NULLS LAST,route_path ASC`,
         [
           request.query,

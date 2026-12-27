@@ -139,6 +139,17 @@ export async function SearchPage({
                 <div className="flex flex-wrap gap-3 text-muted-foreground text-xs uppercase">
                   <span>{t(result.contentType)}</span>
                   <span>{matchedContextLabels[result.matchedContext]}</span>
+                  {query &&
+                  result.matchedContext === 'heading' &&
+                  result.contentType !== 'project' &&
+                  !result.route.includes('#') ? (
+                    <ContentLink
+                      className="text-primary hover:underline"
+                      href={result.route + '#find:' + encodeURIComponent(query)}
+                    >
+                      {t('jumpToMatch')}
+                    </ContentLink>
+                  ) : null}
                 </div>
                 <h2 className="mt-2 font-semibold text-xl">
                   <ContentLink className="hover:text-primary" href={result.route}>

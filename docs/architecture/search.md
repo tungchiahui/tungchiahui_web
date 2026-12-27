@@ -89,3 +89,15 @@ Phase 10 Ranking 固定使用 Title 16、Heading 8、Metadata 4、Body 2 的 PGr
 在 PGroonga 已召回的结果中，精确标题优先，技术词按完整词边界提高标题、标题层级、元数据与正文权重，
 仍保留弱匹配。查询只传回生成片段的目标字段。八秒 statement_timeout 仅应用于只读搜索事务。
 对照 search_query_executed 的连接等待、返回字节及总耗时评估变化。重建任务不使用该预算。
+
+### 技术词、摘要和章节定位
+
+显式 ROS 1、ROS 2 只提升对应版本，允许紧凑拼写。ROS 仍覆盖两个版本。
+PGroonga 负责召回，版本规则只参与排序和定位。排序及分页后再选择命中字段。
+较长正文从数据库返回以匹配处为中心的最多 640 字符窗口，应用按原长度生成摘要。
+摘要优先选择完整技术词，保留子串回退。通过 search_query_executed 的 resultBytes、
+poolWaitMs 与 durationMilliseconds 比较同语料的长正文和高频词。
+
+章节命中的附加链接将查询词保存在 URL 片段，阅读器在当前语言目录唯一匹配时替换为真实锚点。
+无唯一匹配时不猜测章节。原始文章链接始终保留。图谱类型切换保留 topic 和 shared，
+空交集显示空态，允许一键清除筛选。

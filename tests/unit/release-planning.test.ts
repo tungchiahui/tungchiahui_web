@@ -221,6 +221,28 @@ describe('immutable component reuse', () => {
       const changed = commit()
       expect(componentRevision(root, changed, ['runtime.ts'], installed)).toBe(changed)
       expect(() => componentRevision(root, changed, ['runtime.ts'], 'invalid')).toThrow()
+      const workflow = '.github/workflows/release.yml'
+      mkdirSync(join(root, '.github/workflows'), { recursive: true })
+      const changeWorkflow = (check: string, build: string) => {
+        writeFileSync(
+          join(root, workflow),
+          JSON.stringify({
+            jobs: {
+              'quality-unit': { steps: [{ run: check }] },
+              'build-service': { steps: [{ run: build }] },
+            },
+          }),
+        )
+        return commit()
+      }
+      const built = changeWorkflow('test', 'build')
+      const retested = changeWorkflow('test more', 'build')
+      const inputs = ['runtime.ts', workflow]
+      expect(componentRevision(root, retested, inputs, built)).toBe(built)
+      expect(componentRevision(root, retested, inputs)).toBe(built)
+      const rebuild = changeWorkflow('test more', 'build --new')
+      expect(componentRevision(root, rebuild, inputs, built)).toBe(rebuild)
+      expect(componentRevision(root, rebuild, inputs, '0'.repeat(40))).toBe(rebuild)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

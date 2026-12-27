@@ -536,3 +536,20 @@ test('derives article metadata and excludes server secrets from client bundles',
   expect(clientSource).not.toContain('local-only-secret-key')
   expect(clientSource).not.toContain('postgresql://tungchiahui:')
 })
+
+test('heading results land on stable reader anchors and empty graph filters survive navigation', async ({
+  page,
+}) => {
+  await page.goto('/search?q=' + encodeURIComponent('C++ 与 Unicode 渲染'))
+  await page.getByRole('link', { name: '跳到匹配小节' }).first().click()
+  await expect(page.locator('h1#c-与-unicode-渲染')).toBeVisible()
+  await expect.poll(() => decodeURIComponent(new URL(page.url()).hash)).toBe('#c-与-unicode-渲染')
+  await page.goto('/search?view=graph&topic=missing-fixture&shared=other-fixture')
+  await expect(page.getByText('当前语言中没有找到相关内容。')).toBeVisible()
+  await page.locator('a[href*="shared=other-fixture"][href*="type=wiki"]').first().click()
+  await expect(page.getByRole('link', { name: '清除筛选' })).toBeVisible()
+  await expect.poll(() => new URL(page.url()).searchParams.get('topic')).toBe('missing-fixture')
+  expect(new URL(page.url()).searchParams.get('shared')).toBe('other-fixture')
+  await page.getByRole('link', { name: '清除筛选' }).click()
+  await expect(page).toHaveURL(/\/search\?view=graph$/)
+})

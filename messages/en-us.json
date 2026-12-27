@@ -30,6 +30,8 @@
     "searchEmpty": "No relevant content was found in this locale.",
     "searchResultCount": "{count} results",
     "searchMatchTitle": "Title match",
+    "jumpToMatch": "Jump to matching section",
+    "clearGraphFilters": "Clear filters",
     "searchMatchHeading": "Heading match",
     "searchMatchBody": "Body match",
     "searchMatchMetadata": "Metadata match",

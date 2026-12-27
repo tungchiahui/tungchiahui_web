@@ -12,6 +12,8 @@ export function ContentLink({
   onMouseLeave,
   onFocus,
   onTouchStart,
+  onTouchMove,
+  onTouchCancel,
   ...properties
 }: Omit<ComponentProps<typeof Link>, 'prefetch'>) {
   const [intent, setIntent] = useState(false)
@@ -38,7 +40,16 @@ export function ContentLink({
       }}
       onTouchStart={(event) => {
         onTouchStart?.(event)
-        setIntent(true)
+        cancel()
+        if (event.touches.length === 1) timer.current = setTimeout(() => setIntent(true), 120)
+      }}
+      onTouchMove={(event) => {
+        cancel()
+        onTouchMove?.(event)
+      }}
+      onTouchCancel={(event) => {
+        cancel()
+        onTouchCancel?.(event)
       }}
     >
       {children}

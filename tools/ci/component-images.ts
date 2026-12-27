@@ -1,7 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { build } from 'esbuild'
+import { parse } from 'yaml'
 import { z } from 'zod'
 
 const kindSchema = z.enum(['service', 'recovery', 'postgres'])
@@ -62,6 +64,66 @@ export async function componentSourcePaths(root: string, kind: ComponentKind) {
   ].sort()
 }
 
+const releaseWorkflow = '.github/workflows/release.yml'
+const validationJobs = [
+  'quality-static',
+  'quality-unit',
+  'quality-infrastructure',
+  'quality-recovery',
+  'quality-integration',
+  'quality-migration',
+]
+
+// Ignore only steps and time budgets in existing, output-free validation jobs.
+// Publishing, build arguments, tools, global settings and unknown jobs remain inputs.
+function buildInputs(root: string, sha: string) {
+  const raw = execFileSync('git', ['show', sha + ':' + releaseWorkflow], {
+    cwd: root,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  const workflow = z
+    .object({ jobs: z.record(z.string(), z.unknown()) })
+    .passthrough()
+    .parse(parse(raw, { maxAliasCount: 0 }))
+  for (const name of validationJobs) {
+    const job = workflow.jobs[name]
+    if (job === undefined) continue
+    const {
+      steps,
+      'timeout-minutes': timeout,
+      ...settings
+    } = z
+      .object({ steps: z.array(z.unknown()).min(1), 'timeout-minutes': z.number().optional() })
+      .passthrough()
+      .parse(job)
+    if (!('outputs' in settings)) workflow.jobs[name] = settings
+  }
+  return workflow
+}
+
+function onlyValidationChanged(
+  root: string,
+  paths: readonly string[],
+  candidate: string,
+  target: string,
+) {
+  if (!paths.includes(releaseWorkflow)) return false
+  try {
+    const diff = execFileSync(
+      'git',
+      ['diff', '--name-only', '--no-renames', candidate, target, '--', ...paths],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    )
+    return (
+      diff.trim() === releaseWorkflow &&
+      isDeepStrictEqual(buildInputs(root, candidate), buildInputs(root, target))
+    )
+  } catch {
+    return false
+  }
+}
+
 export function componentRevision(
   root: string,
   target: string,
@@ -79,15 +141,19 @@ export function componentRevision(
       })
       return installedSha
     } catch {
-      // Different inputs or unavailable history require the target's own component revision.
+      if (onlyValidationChanged(root, paths, installedSha, target)) return installedSha
     }
   }
-  return shaSchema.parse(
-    execFileSync('git', ['log', '-1', '--format=%H', target, '--', ...paths], {
-      cwd: root,
-      encoding: 'utf8',
-    }).trim(),
+  const [latest, previous] = execFileSync(
+    'git',
+    ['log', '-2', '--format=%H', target, '--', ...paths],
+    { cwd: root, encoding: 'utf8' },
   )
+    .trim()
+    .split('\n')
+  if (previous && onlyValidationChanged(root, paths, shaSchema.parse(previous), target))
+    return previous
+  return shaSchema.parse(latest)
 }
 
 export async function resolveComponentImage(

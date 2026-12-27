@@ -128,3 +128,12 @@ it('bounds persisted search keys and recognizes technical term boundaries', () =
   }
   expect(technicalTerm('.*')).toBeNull()
 })
+
+it('selects version-aware technical snippets even after substring hits', () => {
+  const prefix = 'IROS conference ' + 'a'.repeat(250)
+  expect(createSearchSnippet(prefix + ' ROS 节点启动', 'ROS')).toContain('ROS 节点启动')
+  expect(createSearchSnippet('ROS 1 安装 ' + prefix + ' ROS2 安装', 'ROS 2')).toContain('ROS2 安装')
+  expect(new RegExp(technicalTerm('ROS1') ?? '', 'iu').test('ROS 2')).toBe(false)
+  expect(new RegExp(technicalTerm('ROS 2') ?? '', 'iu').test('ROS')).toBe(false)
+  expect(createSearchSnippet('IROS conference', 'ROS')).toBe('IROS conference')
+})

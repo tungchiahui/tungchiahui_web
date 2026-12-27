@@ -1,10 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import {
-  publicReleaseReceiptSchema,
-  publishedDeploymentSchema,
-} from '../../src/host-release/publication-contracts'
+import { publishedDeploymentSchema } from '../../src/host-release/publication-contracts'
 import { githubReleaseRequest } from './github-publications'
+
+import { checkReceipt, receiptOutcome } from './receipt-check'
 
 async function main() {
   const token = z.string().min(1).parse(process.env.GITHUB_TOKEN)
@@ -15,10 +14,6 @@ async function main() {
     .map((d) => publishedDeploymentSchema.safeParse(d))
     .filter((d) => d.success)
     .map((d) => d.data)
-  const receiptSchema = z.object({
-    current: publicReleaseReceiptSchema.nullable(),
-    state: z.enum(['completed', 'pending', 'failed', 'cancelled']),
-  })
   const deadline = Date.now() + 10 * 60 * 1000
   const pending = new Set<number>()
   for (const deployment of candidates) {
@@ -29,16 +24,9 @@ async function main() {
       pending.add(deployment.id)
   }
   // Reconcile the active receipt even after a manual rollback or an earlier status timeout.
-  let currentReceipt: z.infer<typeof receiptSchema> | undefined
-  try {
-    const response = await fetch('https://www.tungchiahui.cn/api/ops/releases/status', {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-    })
-    if (response.ok) currentReceipt = receiptSchema.parse(await response.json())
-  } catch {
-    console.log('Current production receipt temporarily unavailable')
-  }
+  const currentReceipt = await checkReceipt(
+    new URL('https://www.tungchiahui.cn/api/ops/releases/status'),
+  )
   const active = candidates.find(
     (deployment) =>
       currentReceipt?.current?.gitSha === deployment.payload.gitSha &&
@@ -63,38 +51,25 @@ async function main() {
   do {
     for (const deployment of candidates.filter((d) => pending.has(d.id))) {
       if (Date.now() > deadline) break
-      let receipt: z.infer<typeof receiptSchema>
-      try {
-        const url = new URL('https://www.tungchiahui.cn/api/ops/releases/status')
-        url.searchParams.set('sha', deployment.payload.gitSha)
-        url.searchParams.set('digest', deployment.payload.imageDigest)
-        const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
-        if (!response.ok) throw new Error('Receipt temporarily unavailable')
-        receipt = receiptSchema.parse(await response.json())
-      } catch {
-        console.log(JSON.stringify({ publicationId: deployment.id, state: 'receipt-unavailable' }))
-        continue
-      }
-      if (receipt.state === 'pending') continue
-      const success =
-        receipt.state === 'completed' &&
-        receipt.current?.gitSha === deployment.payload.gitSha &&
-        receipt.current.imageDigest === deployment.payload.imageDigest &&
-        receipt.current.serviceSha === deployment.payload.serviceSha &&
-        receipt.current.recoverySha === deployment.payload.recoverySha
+      const url = new URL('https://www.tungchiahui.cn/api/ops/releases/status')
+      url.searchParams.set('sha', deployment.payload.gitSha)
+      url.searchParams.set('digest', deployment.payload.imageDigest)
+      const receipt = await checkReceipt(url, deployment.id)
+      if (!receipt) continue
+      const outcome = receiptOutcome(receipt, deployment.payload)
+      if (outcome === 'pending') continue
+      const success = outcome === 'deployed'
       await githubReleaseRequest(`deployments/${deployment.id}/statuses`, token, {
         state: success ? 'success' : 'failure',
         description: success
           ? 'Server convergence and deployment receipt verified'
-          : 'Server deployment failed; inspect authenticated operations status',
+          : `Deployment: ${outcome}. Inspect authenticated operations status`,
         environment_url: 'https://www.tungchiahui.cn',
         auto_inactive: success,
       })
       pending.delete(deployment.id)
       failed ||= !success
-      console.log(
-        JSON.stringify({ publicationId: deployment.id, state: success ? 'deployed' : 'failed' }),
-      )
+      console.log(JSON.stringify({ publicationId: deployment.id, state: outcome }))
     }
     if (pending.size > 0 && Date.now() < deadline) await delay(15000)
   } while (pending.size > 0 && Date.now() < deadline)

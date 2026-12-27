@@ -1,4 +1,4 @@
-import { listTrafficQuerySchema } from '../../src/analytics/public-traffic'
+import { wikiBatchSchema } from '../../src/analytics/public-traffic'
 import { expect, test } from './fixtures'
 
 const chapter = '/wiki/2023-10-05-cplusplus-jiao-xue/0200-c-kai-fa-huan-jing-da-jian-yu-ce-shi'
@@ -9,10 +9,9 @@ test('Wiki shares one request per group and restores the expanded chapter on ret
   test.setTimeout(60_000)
   const requests = new Map<string, number>()
   await page.route('**/api/traffic', async (route) => {
-    const parsed = listTrafficQuerySchema.safeParse(route.request().postDataJSON())
-    if (!parsed.success || !('wiki' in parsed.data)) return route.fulfill({ status: 503, json: {} })
-    const key = parsed.data.wiki
-    requests.set(key, (requests.get(key) ?? 0) + 1)
+    const parsed = wikiBatchSchema.safeParse(route.request().postDataJSON())
+    if (!parsed.success) return route.fulfill({ status: 503, json: {} })
+    for (const key of parsed.data.wikis) requests.set(key, (requests.get(key) ?? 0) + 1)
     const counts = { pageviews: 123, visits: 100 }
     const chapterId = await page
       .locator(`a[href="${chapter}"][data-reading-id]`)
@@ -20,7 +19,12 @@ test('Wiki shares one request per group and restores the expanded chapter on ret
       .getAttribute('data-reading-id')
     const id = chapterId ?? ''
     return route.fulfill({
-      json: { total: { pageviews: 300, visits: 250 }, entries: { [id]: counts } },
+      json: Object.fromEntries(
+        parsed.data.wikis.map((key) => [
+          key,
+          { total: { pageviews: 300, visits: 250 }, entries: { [id]: counts } },
+        ]),
+      ),
     })
   })
   await page.goto('/wiki')

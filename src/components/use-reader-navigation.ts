@@ -4,7 +4,12 @@ import { type RefObject, useEffect, useState } from 'react'
 
 import type { MarkdownHeading } from '@/web/markdown'
 
-import { animateReaderScroll, isReaderScrollKey, readerHashId } from './reader-scroll'
+import {
+  animateReaderScroll,
+  isReaderScrollKey,
+  readerHashId,
+  resolveSection,
+} from './reader-scroll'
 
 const imageSizes = new Map<string, Readonly<{ width: number; height: number }>>()
 const maximumRememberedImages = 128
@@ -161,10 +166,17 @@ export function useReaderNavigation(
     }
     const navigateHash = () => {
       stopNavigation()
-      const id = readerHashId(window.location.hash)
+      const id = resolveSection(readerHashId(window.location.hash), headings)
       const heading = nodes.find((node) => node.id === id)
-      if (heading) navigate(heading, false, false)
-      else scheduleUpdate()
+      if (heading) {
+        if (window.location.hash.startsWith('#find:'))
+          window.history.replaceState(
+            window.history.state,
+            '',
+            '#' + encodeURIComponent(heading.id),
+          )
+        navigate(heading, false, false)
+      } else scheduleUpdate()
     }
     const onHistoryNavigation = () => {
       stopNavigation()

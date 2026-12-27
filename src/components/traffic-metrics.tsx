@@ -18,6 +18,7 @@ import {
   publicTrafficResponseSchema,
 } from '@/analytics/public-traffic'
 
+import { requestWikiCounts } from './wiki-traffic-batch'
 export function TrafficMetrics({
   labels,
   paths,
@@ -94,22 +95,31 @@ function renderMetrics(
   )
 }
 
-function useTraffic<T>(body: string, schema: { parse: (input: unknown) => T }) {
+function useTraffic<T>(
+  body: string,
+  schema: { parse: (input: unknown) => T },
+  publicWiki?: string,
+) {
   const targetRef = useRef<HTMLElement | null>(null)
   const [metrics, setMetrics] = useState<T | 'unavailable'>()
   useEffect(() => {
     const controller = new AbortController()
     setMetrics(undefined)
     const load = () =>
-      fetch('/api/traffic', {
-        body,
-        headers: { 'content-type': 'application/json' },
-        method: 'POST',
-        signal: controller.signal,
-      })
-        .then(async (response) => {
-          if (!response.ok) throw new Error('unavailable')
-          const metrics = schema.parse(await response.json())
+      (publicWiki
+        ? requestWikiCounts(publicWiki, controller.signal)
+        : fetch('/api/traffic', {
+            body,
+            headers: { 'content-type': 'application/json' },
+            method: 'POST',
+            signal: controller.signal,
+          }).then(async (response) => {
+            if (!response.ok) throw new Error('unavailable')
+            return response.json() as Promise<unknown>
+          })
+      )
+        .then((result) => {
+          const metrics = schema.parse(result)
           if (!controller.signal.aborted) setMetrics(metrics)
         })
         .catch((error: unknown) => {
@@ -139,7 +149,7 @@ function useTraffic<T>(body: string, schema: { parse: (input: unknown) => T }) {
       observer?.disconnect()
       controller.abort()
     }
-  }, [body, schema])
+  }, [body, schema, publicWiki])
 
   return { targetRef, metrics }
 }
@@ -162,7 +172,11 @@ export function ListTraffic({
   query: ListTrafficQuery
   labels: ListTrafficContext['labels']
 }>) {
-  const { targetRef, metrics } = useTraffic(JSON.stringify(query), listTrafficResponseSchema)
+  const { targetRef, metrics } = useTraffic(
+    JSON.stringify(query),
+    listTrafficResponseSchema,
+    'wiki' in query && !query.includePrivate ? query.wiki : undefined,
+  )
   return (
     <ListContext.Provider value={{ labels, targetRef, metrics }}>
       {'blog' in query && metrics === 'unavailable' ? (

@@ -30,6 +30,8 @@
     "searchEmpty": "当前语言中没有找到相关内容。",
     "searchResultCount": "找到 {count} 条结果",
     "searchMatchTitle": "标题匹配",
+    "jumpToMatch": "跳到匹配小节",
+    "clearGraphFilters": "清除筛选",
     "searchMatchHeading": "章节匹配",
     "searchMatchBody": "正文匹配",
     "searchMatchMetadata": "元数据匹配",

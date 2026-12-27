@@ -134,7 +134,7 @@ export async function LibraryView({
     }
   }
   const sorted = Array.from(branches).sort((a, b) => b[1].items.length - a[1].items.length)
-  const key = topic && branches.has(topic) ? topic : graph ? sorted[0]?.[0] : undefined
+  const key = graph ? topic || sorted[0]?.[0] : topic && branches.has(topic) ? topic : undefined
   const active = key ? branches.get(key) : undefined
   const href = (view: 'timeline' | 'graph', value?: string, other?: string, type = filter) =>
     withLocalePrefix('/search', context) +
@@ -170,6 +170,7 @@ export async function LibraryView({
             new URLSearchParams({
               view: 'graph',
               ...(key ? { topic: key } : {}),
+              ...(shared ? { shared } : {}),
               ...(type === 'all' ? {} : { type }),
             })
           }
@@ -179,20 +180,27 @@ export async function LibraryView({
       ))}
     </nav>
   )
-  if (!active)
-    return (
-      <>
-        {types}
-        <p className="mt-6">{t('searchEmpty')}</p>
-      </>
-    )
+  const emptyGraph = (
+    <>
+      {types}
+      <p className="mt-6">{t('searchEmpty')}</p>
+      <ContentLink
+        className="text-primary"
+        href={withLocalePrefix('/search', context) + '?view=graph'}
+      >
+        {t('clearGraphFilters')}
+      </ContentLink>
+    </>
+  )
+  if (!active) return emptyGraph
   const neighbors = new Map<string, number>()
   for (const doc of active.items) {
     for (const other of labels.get(doc)?.keys() ?? []) {
       if (other !== key) neighbors.set(other, (neighbors.get(other) ?? 0) + 1)
     }
   }
-  const intersection = shared && neighbors.has(shared) ? shared : undefined
+  if (shared && !neighbors.has(shared)) return emptyGraph
+  const intersection = shared
   const visible = intersection
     ? active.items.filter((doc) => labels.get(doc)?.has(intersection))
     : active.items
