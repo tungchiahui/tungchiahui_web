@@ -195,9 +195,16 @@ export class SearchIndexRepository {
       const result = await work(client)
       // Every completed projection refresh is a publication boundary for both slots.
       // The signed path/tag hook still handles route invalidation on the active slot.
-      await client.query(
-        'UPDATE app.content_visibility_revision SET revision = revision + 1 WHERE singleton',
+      // Bootstrap and retained-release drills also rebuild the index before migration 0017.
+      const schema = await client.query<{ available: boolean }>(
+        "SELECT to_regclass('app.content_visibility_revision') IS NOT NULL AS available",
       )
+      if (z.boolean().parse(schema.rows[0]?.available)) {
+        const update = await client.query(
+          'UPDATE app.content_visibility_revision SET revision = revision + 1 WHERE singleton',
+        )
+        if (update.rowCount !== 1) throw new Error('Missing shared content revision')
+      }
       await client.query('COMMIT')
       return result
     } catch (error: unknown) {
