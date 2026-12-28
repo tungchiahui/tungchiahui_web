@@ -11,6 +11,7 @@ import {
   listInfrastructureOperations,
   listRecoveryBackups,
   readDeploymentState,
+  reconcileInfrastructureOperations,
   requeueDailyProtectionOperation,
   requeueDeploymentOperationForReconciliation,
   retireRecoveryBackup,
@@ -281,6 +282,7 @@ async function executeClaimedRecovery() {
             z
               .object({
                 action: z.literal('retention-cleanup'),
+                dockerOnly: z.literal(true).optional(),
                 environment: z.literal('production'),
                 evaluatedAt: z.iso.datetime({ offset: true }),
                 mode: z.literal('plan'),
@@ -289,6 +291,7 @@ async function executeClaimedRecovery() {
             z
               .object({
                 action: z.literal('retention-cleanup'),
+                dockerOnly: z.literal(true).optional(),
                 confirmation: z.literal('RETENTION-CLEANUP-PRODUCTION'),
                 environment: z.literal('production'),
                 evaluatedAt: z.iso.datetime({ offset: true }),
@@ -300,6 +303,7 @@ async function executeClaimedRecovery() {
           .parse(claimed.target)
         const runtime = readDeploymentState(configuration.CONTROL_STATE_PATH)
         const plan = await createRetentionCleanupPlan({
+          dockerOnly: target.dockerOnly === true,
           backups: listRecoveryBackups(configuration.CONTROL_STATE_PATH, 10_000),
           deployment,
           dockerSocketPath: configuration.DOCKER_SOCKET_PATH,
@@ -463,7 +467,21 @@ function reconcileInterruptedDeployments() {
   return interrupted.length
 }
 
+let nextDailyLeaseCheck = 0
 function reconcileInterruptedDailyProtection() {
+  // A replacement agent can start before the interrupted job's last lease expires.
+  // Only check between jobs, never while the local worker is running a backup.
+  if (
+    configuration.RECOVERY_POLLING_ENABLED === 'true' &&
+    performance.now() >= nextDailyLeaseCheck
+  ) {
+    reconcileInfrastructureOperations(
+      configuration.CONTROL_STATE_PATH,
+      new Date(),
+      'daily-protection',
+    )
+    nextDailyLeaseCheck = performance.now() + 60_000
+  }
   const interrupted = listInfrastructureOperations(configuration.CONTROL_STATE_PATH, {
     operationTypes: ['recovery'],
     statuses: ['needs-attention'],

@@ -1760,7 +1760,11 @@ export function finishInfrastructureOperation(
   }
 }
 
-export function reconcileInfrastructureOperations(path: string, now = new Date()) {
+export function reconcileInfrastructureOperations(
+  path: string,
+  now = new Date(),
+  scope: 'all' | 'daily-protection' = 'all',
+) {
   const database = openControlState(path)
   try {
     return transaction(database, () => {
@@ -1771,9 +1775,10 @@ export function reconcileInfrastructureOperations(path: string, now = new Date()
            WHERE status IN ('claimed', 'running')
              AND lease_expires_at IS NOT NULL
              AND lease_expires_at <= ?
+             AND (? = 'all' OR (operation_type = 'recovery' AND json_extract(target_json, '$.action') = 'daily-protection'))
            ORDER BY created_at, id`,
         )
-        .all(timestamp)
+        .all(timestamp, scope)
         .map(mapOperation)
       for (const operation of expiredRows) {
         const nextStatus = operation.status === 'claimed' ? 'queued' : 'needs-attention'
@@ -1791,7 +1796,10 @@ export function reconcileInfrastructureOperations(path: string, now = new Date()
           )
           .run(nextStatus, nextPhase, timestamp, operation.id, operation.fencingToken)
         appendAudit(database, {
-          actorId: 'control-api:restart-reconciliation',
+          actorId:
+            scope === 'all'
+              ? 'control-api:restart-reconciliation'
+              : 'deploy-agent:daily-protection-reconciliation',
           createdAt: timestamp,
           details: {
             persistedPhase: nextPhase,

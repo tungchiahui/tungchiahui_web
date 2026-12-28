@@ -47,3 +47,12 @@ and execute requires a new plan. Fewer than four verified Full chains or another
 operation blocks remote deletion while still allowing independently safe Docker planning. GHCR
 versions remain restorable under GitHub's platform retention window, but restore is an explicit
 operator action rather than part of cleanup.
+
+### 2026-12-28 implementation clarification
+
+ADR 0032 and ADR 0036 apply to the local inventory as well. Only Web, Service and Recovery
+are eligible. Mirror pulls can have no SHA tag. Use the exact repository digest together with
+the OCI revision, retaining ambiguous aliases, all container references, runtime releases and
+the component identities of retained Web manifests. A Docker-only plan excludes remote backup
+operations and binds that scope to the reviewed plan hash. The existing SQLite queue, confirmation,
+agent, weekly schedule and remote retention policy remain in place.

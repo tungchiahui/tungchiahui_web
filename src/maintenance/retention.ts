@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { InfrastructureOperation, RecoveryBackupRecord } from '../control-plane/control-state'
 import type { DeploymentConfiguration } from '../deployment/configuration'
 import { requestDockerJson } from '../deployment/docker-platform'
+import { ghcrRepository, tcrRegistrySchema, tcrRepository } from '../host-release/tcr'
 import type { RecoveryConfiguration } from '../recovery/configuration'
 import { recoveryObjectKey } from '../recovery/object-policy'
 import { S3ObjectStorageAdapter } from '../storage/s3-adapter'
@@ -24,6 +25,7 @@ const dockerImageSummarySchema = z.object({
   Created: z.number().int().nonnegative(),
   Id: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   Labels: z.record(z.string(), z.string()).nullable().optional(),
+  RepoDigests: z.array(z.string()).nullish(),
   RepoTags: z.array(z.string()).nullable().optional(),
 })
 
@@ -58,7 +60,7 @@ export const retentionCleanupPlanSchema = z
       ),
       protectedContainerImageIds: z.array(z.string()),
       protectedReleaseShas: z.array(releaseShaSchema),
-      repositories: z.array(z.string()).length(4),
+      repositories: z.array(z.string()).min(1),
     }),
     evaluatedAt: z.iso.datetime({ offset: true }),
     planSha256: sha256Schema,
@@ -83,17 +85,47 @@ function canonicalPlanSha256(plan: unknown) {
   return createHash('sha256').update(JSON.stringify(plan)).digest('hex')
 }
 
-function projectRepositories(configuration: DeploymentConfiguration) {
+function projectRepositories(
+  configuration: Pick<DeploymentConfiguration, 'DEPLOYMENT_IMAGE_REPOSITORY'>,
+) {
   const base = z.string().min(1).parse(configuration.DEPLOYMENT_IMAGE_REPOSITORY)
-  return Object.freeze([base, `${base}-postgres`, `${base}-recovery`, `${base}-service`].toSorted())
+  const bases =
+    base === ghcrRepository ? [base, ...tcrRegistrySchema.options.map(tcrRepository)] : [base]
+  return bases
+    .flatMap((repository) => [repository, `${repository}-service`, `${repository}-recovery`])
+    .toSorted()
 }
 
-function tagParts(tag: string) {
-  const separator = tag.lastIndexOf(':')
-  if (separator <= tag.lastIndexOf('/')) return null
-  const repository = tag.slice(0, separator)
-  const releaseSha = releaseShaSchema.safeParse(tag.slice(separator + 1))
-  return releaseSha.success ? Object.freeze({ releaseSha: releaseSha.data, repository }) : null
+const digestSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/)
+
+function imageIdentity(image: z.infer<typeof dockerImageSummarySchema>, allowed: Set<string>) {
+  // Docker's containerd store can also list repo@digest under RepoTags.
+  const references = [
+    ...new Set([...(image.RepoTags ?? []), ...(image.RepoDigests ?? [])]),
+  ].toSorted()
+  const revision = image.Labels?.['org.opencontainers.image.revision']
+  let repository: string | undefined
+  let sha: string | undefined
+  const digests = new Set<string>()
+  for (const reference of references) {
+    const separator = reference.includes('@') ? '@' : ':'
+    const index = reference.lastIndexOf(separator)
+    const repo = reference.slice(0, index)
+    const value = reference.slice(index + 1)
+    if (index <= 0 || !allowed.has(repo) || (repository && repo !== repository)) return null
+    repository = repo
+    if (separator === '@') {
+      if (!digestSchema.safeParse(value).success) return null
+      digests.add(value)
+    } else {
+      if (sha && sha !== value) return null
+      sha = value
+    }
+  }
+  if (!repository || digests.size > 1 || (sha && revision && sha !== revision)) return null
+  const identity = releaseShaSchema.safeParse(sha ?? revision)
+  if (!identity.success) return null
+  return { repository, sha: identity.data, references, digests }
 }
 
 export function planDockerRetention(
@@ -104,54 +136,93 @@ export function planDockerRetention(
 ) {
   const images = z.array(dockerImageSummarySchema).parse(rawImages)
   const containers = z.array(dockerContainerSummarySchema).parse(rawContainers)
-  const allowed = new Set(repositories)
+  const allowed = new Set(
+    repositories.filter((repo) => !repo.endsWith('-postgres') && !repo.endsWith('-pgbouncer')),
+  )
+  const web = new Set(
+    [...allowed].filter((repo) => !repo.endsWith('-service') && !repo.endsWith('-recovery')),
+  )
   const containerImageIds = new Set(containers.map((container) => container.ImageID))
   const releaseCreated = new Map<string, number>()
-  for (const image of images) {
-    for (const tag of image.RepoTags ?? []) {
-      const parts = tagParts(tag)
-      if (parts && allowed.has(parts.repository)) {
-        releaseCreated.set(
-          parts.releaseSha,
-          Math.max(releaseCreated.get(parts.releaseSha) ?? 0, image.Created),
-        )
-      }
-    }
-  }
-  const newest = [...releaseCreated.entries()]
-    .toSorted(
-      ([shaA, createdA], [shaB, createdB]) => createdB - createdA || shaA.localeCompare(shaB),
+  const rows = images.map((image) => {
+    const identity = imageIdentity(image, allowed)
+    const isWeb = [...(image.RepoTags ?? []), ...(image.RepoDigests ?? [])].some((ref) =>
+      [...web].some((repo) => ref.startsWith(`${repo}@`) || ref.startsWith(`${repo}:`)),
     )
+    // Unknown or shared aliases remain protected and cannot displace a known release.
+    if (isWeb && identity)
+      releaseCreated.set(
+        identity.sha,
+        Math.max(image.Created, releaseCreated.get(identity.sha) ?? 0),
+      )
+    return { image, identity, isWeb }
+  })
+  const newest = [...releaseCreated.entries()]
+    .toSorted(([a, t], [b, u]) => u - t || a.localeCompare(b))
     .slice(0, retentionPolicy.dockerReleaseCount)
     .map(([sha]) => sha)
   const protectedReleaseShas = new Set([
     ...newest,
     ...explicitProtectedReleaseShas.map((sha) => releaseShaSchema.parse(sha)),
   ])
-  const deletions = images.flatMap((image) => {
-    if (containerImageIds.has(image.Id)) return []
-    const repoTags = (image.RepoTags ?? []).toSorted()
-    if (repoTags.length === 0) return []
-    const parts = repoTags.map(tagParts)
-    if (parts.some((part) => part === null || !allowed.has(part.repository))) return []
-    const releaseShas = Array.from(
-      new Set(parts.flatMap((part) => (part === null ? [] : [part.releaseSha]))),
-    ).toSorted()
-    if (releaseShas.some((sha) => protectedReleaseShas.has(sha))) return []
+  const protectedDigests = new Set<string>()
+  const componentShas = new Set<string>()
+  const keep = ({ image, identity }: (typeof rows)[number]) =>
+    !identity || containerImageIds.has(image.Id) || protectedReleaseShas.has(identity.sha)
+  let protectAllComponents =
+    releaseCreated.size < retentionPolicy.dockerReleaseCount ||
+    explicitProtectedReleaseShas.some(
+      (sha) =>
+        !rows.some(
+          (row) =>
+            row.isWeb &&
+            (row.identity?.sha ?? row.image.Labels?.['org.opencontainers.image.revision']) === sha,
+        ),
+    )
+  for (const row of rows) {
+    if (!row.isWeb || !keep(row)) continue
+    const labels = row.image.Labels
+    for (const kind of ['service', 'recovery']) {
+      const digest = digestSchema.safeParse(labels?.[`cn.tungchiahui.release.${kind}-digest`])
+      const sha = releaseShaSchema.safeParse(
+        labels?.[`cn.tungchiahui.release.${kind}-sha`] ?? row.identity?.sha,
+      )
+      if (digest.success) protectedDigests.add(digest.data)
+      else protectAllComponents = true
+      if (sha.success) componentShas.add(sha.data)
+    }
+  }
+  const deletions = rows.flatMap((row) => {
+    const { image, identity, isWeb } = row
+    if (!identity || keep(row)) return []
+    if (
+      !isWeb &&
+      (protectAllComponents ||
+        componentShas.has(identity.sha) ||
+        protectedDigests.has(image.Id) ||
+        [...identity.digests].some((digest) => protectedDigests.has(digest)))
+    )
+      return []
     return [
-      Object.freeze({
-        createdAt: new Date(image.Created * 1_000).toISOString(),
+      {
+        createdAt: new Date(image.Created * 1000).toISOString(),
         imageId: image.Id,
-        releaseShas,
-        repoTags,
-      }),
+        releaseShas: [identity.sha],
+        repoTags: identity.references,
+        isWeb,
+      },
     ]
   })
   return Object.freeze({
-    delete: Object.freeze(deletions.toSorted((a, b) => a.imageId.localeCompare(b.imageId))),
+    // Never remove a component before the Web manifest depending on it.
+    delete: Object.freeze(
+      deletions
+        .toSorted((a, b) => Number(b.isWeb) - Number(a.isWeb) || a.imageId.localeCompare(b.imageId))
+        .map(({ isWeb: _, ...item }) => item),
+    ),
     protectedContainerImageIds: Object.freeze([...containerImageIds].toSorted()),
     protectedReleaseShas: Object.freeze([...protectedReleaseShas].toSorted()),
-    repositories: Object.freeze([...repositories].toSorted()),
+    repositories: Object.freeze([...allowed].toSorted()),
   })
 }
 
@@ -238,7 +309,8 @@ async function listReplicaKeys(configuration: RecoveryConfiguration, generation:
 export async function createRetentionCleanupPlan(
   input: Readonly<{
     backups: readonly RecoveryBackupRecord[]
-    deployment: DeploymentConfiguration
+    deployment: Pick<DeploymentConfiguration, 'DEPLOYMENT_IMAGE_REPOSITORY'>
+    dockerOnly?: boolean
     dockerSocketPath: string
     evaluatedAt: Date
     operations: readonly InfrastructureOperation[]
@@ -263,8 +335,24 @@ export async function createRetentionCleanupPlan(
     repositories,
     input.runtimeReleaseShas,
   )
-  const backupCandidates = planBackupRetention(input.backups, input.operations, evaluatedAt)
-  const backupRecords = input.recovery.replicaPolicy === 'dual' ? backupCandidates.candidates : []
+  if (
+    docker.delete.length === 0 &&
+    docker.protectedReleaseShas.length >= retentionPolicy.dockerReleaseCount
+  ) {
+    console.warn(
+      JSON.stringify({
+        event: 'retention_no_eligible_images',
+        protectedReleases: docker.protectedReleaseShas.length,
+      }),
+    )
+  }
+  const backupCandidates = planBackupRetention(
+    input.dockerOnly ? [] : input.backups,
+    input.dockerOnly ? [] : input.operations,
+    evaluatedAt,
+  )
+  const backupRecords =
+    !input.dockerOnly && input.recovery.replicaPolicy === 'dual' ? backupCandidates.candidates : []
   const backupDelete = await Promise.all(
     backupRecords.map(async (record) => {
       const keys = await listReplicaKeys(input.recovery, record.repositoryGeneration)
@@ -279,8 +367,9 @@ export async function createRetentionCleanupPlan(
   )
   const withoutHash = Object.freeze({
     backup: Object.freeze({
-      blockedReason:
-        input.recovery.replicaPolicy === 'primary-only'
+      blockedReason: input.dockerOnly
+        ? 'Docker-only retention'
+        : input.recovery.replicaPolicy === 'primary-only'
           ? 'remote backup retention is paused under the primary-only replica policy'
           : backupCandidates.blockedReason,
       cutoff: backupCandidates.cutoff,

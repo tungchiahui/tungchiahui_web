@@ -441,3 +441,18 @@ identity-mismatch，继续核对四个组件身份。控制客户端对只读 GE
 组件比较只在其他输入完全一致时忽略既有六个无输出验证任务的 steps 与 timeout-minutes
 变动。构建命令、全局设置、未知任务和验证汇总继续影响组件身份。缺失历史或无法解析时
 沿用完整路径判定。保留镜像 Digest 与 OCI Revision 验证。此规则不改变质量门禁或工作流权限。
+
+### 发布磁盘预检与过期任务
+
+首次执行新 Deploy 时，Host Coordinator 在拉取前检查配置、数据目录及生产 Docker Root
+所在文件系统的非保留空间与 inode。剩余空间不足 4 GiB、可用比例不超过 10% 或可用
+inode 不超过 10% 时，以 `disk-preflight` 拒绝并保留原槽位。剩余比例不超过 25% 时
+记录 `host_release_disk_pressure`。已持久化 Checkpoint 的接续和回滚不受新增门槛拦截。
+预检在新 Coordinator 安装后的下一次发布生效。阈值是安全余量，无法预测下载期间的其他写入。
+操作员先按 Runbook 检查容量与清理计划，恢复空间后再审阅失败 Operation 并决定是否重试。
+
+若 Agent 在每日保护租约过期前重启，空闲且启用恢复轮询的 deploy-agent 每分钟按
+SQLite 事务、原租约到期时间及 Fence 对账，仅接续过期的 daily-protection。其他恢复和
+部署仍走各自原有流程。检查原 Operation 的租约过期审计、接续及各组件 Checkpoint。
+上线前在隔离环境验证未到期和 Restore 租约不受影响、过期任务可接续、旧 Fence 被拒绝，
+并执行原有完整 Recovery 演练。生产核对最新有效备份的完成时间与当前副本策略，不手工改库。
