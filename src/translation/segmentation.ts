@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { z } from 'zod'
+import remarkContainers from '../content/remark-containers'
 
 import remarkContentMath from '../content/remark-math'
 import { contentGlossary } from '../i18n/content-glossary'
@@ -102,7 +102,7 @@ const nontranslatableAstTypes = new Set([
 ])
 const protectedLiteralTypes = new Set(['code', 'html', 'inlineCode', 'inlineMath', 'math'])
 const dynamicProtectedPattern =
-  /https?:\/\/[^\s<>()]+|[A-Za-z][A-Za-z0-9]*(?:[._:/#@+-][A-Za-z0-9]+)+/gu
+  /^(?::::tabs(?: group=[a-zA-Z0-9_-]+)?|:::details(?:-open)?|:::|== (?=\S))|\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]|https?:\/\/[^\s<>()]+|[A-Za-z][A-Za-z0-9]*(?:[._:/#@+-][A-Za-z0-9]+)+/gu
 
 function sha256(value: string) {
   return createHash('sha256').update(value).digest('hex')
@@ -195,6 +195,7 @@ function parseMarkdown(value: string) {
   const tree = unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml'])
+    .use(remarkContainers)
     .use(remarkGfm)
     .use(remarkContentMath)
     .parse(value)
@@ -323,6 +324,7 @@ export function segmentMarkdownForTranslation(input: unknown) {
           endOffset,
           isTranslatable:
             !nontranslatableAstTypes.has(node.type) &&
+            !/^:::(?:tabs(?: group=[a-zA-Z0-9_-]+)?)?\s*$/.test(sourceText) &&
             !(
               node.type === 'paragraph' &&
               node.children?.some((child) => child.type === 'inlineMath') &&

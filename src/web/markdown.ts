@@ -1,4 +1,11 @@
 import rehypeShiki from '@shikijs/rehype'
+import {
+  transformerMetaHighlight,
+  transformerNotationDiff,
+  transformerNotationErrorLevel,
+  transformerNotationFocus,
+  transformerNotationHighlight,
+} from '@shikijs/transformers'
 import type { Heading, Root } from 'mdast'
 import rehypeKatex from 'rehype-katex'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -14,25 +21,12 @@ import { z } from 'zod'
 import remarkContentMath from '@/content/remark-math'
 import { localizeContentText } from '@/i18n/content'
 import type { AppLocale } from '@/i18n/locales'
+import { messagesForLocale } from '@/i18n/messages'
 import { emitTelemetry } from '@/observability/telemetry'
-
+import remarkContainers from '../content/remark-containers'
 import { resolveMarkdownAsset } from './assets'
-
-const codeLanguageAliases = new Map(
-  Object.entries({
-    Bash: 'bash',
-    Dockerfile: 'dockerfile',
-    JSON: 'json',
-    Plain: 'text',
-    PowerShell: 'powershell',
-    Python: 'python',
-    SQL: 'sql',
-    TypeScript: 'typescript',
-    YAML: 'yaml',
-    test: 'text',
-    ymal: 'yaml',
-  }),
-)
+import { rehypeCode } from './markdown/code'
+import { rehypeContainers } from './markdown/containers'
 
 export type MarkdownHeading = Readonly<{
   depth: number
@@ -60,6 +54,7 @@ function canonicalHeadings(source: string) {
   const tree = unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml'])
+    .use(remarkContainers)
     .use(remarkGfm)
     .use(remarkContentMath)
     .parse(source)
@@ -173,6 +168,7 @@ export async function renderMarkdown(
   const rendered = await unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml'])
+    .use(remarkContainers)
     .use(remarkGfm)
     .use(remarkContentMath)
     .use(remarkLocaleContent(locale))
@@ -180,15 +176,17 @@ export async function renderMarkdown(
       visit(tree, 'heading', (heading) => {
         headingTexts.push(headingText(heading))
       })
-      // Normalize custom aliases before lazy loading; aliases to unloaded grammars
-      // otherwise appear registered before their grammar is available in Shiki.
-      visit(tree, 'code', (node) => {
-        if (node.lang) node.lang = codeLanguageAliases.get(node.lang) ?? node.lang
-      })
     })
-    .use(remarkRehype)
+    .use(remarkRehype, {
+      footnoteLabel: messagesForLocale(locale).Markdown.footnotes,
+      footnoteBackLabel: (index: number) =>
+        `${messagesForLocale(locale).Markdown.back} ${index + 1}`,
+    })
     .use(rehypeSanitize, {
       ...defaultSchema,
+      tagNames: [...(defaultSchema.tagNames ?? []), 'md-marker'],
+      // Raw HTML is discarded by remark-rehype. GFM IDs already have user-content-.
+      clobberPrefix: '',
       attributes: {
         ...defaultSchema.attributes,
         code: [['className', /^language-./, 'math-inline', 'math-display']],
@@ -196,7 +194,23 @@ export async function renderMarkdown(
     })
     // Sanitize author input first; only the trusted renderer may generate MathML/styles.
     .use(rehypeKatex, { maxExpand: 1000, maxSize: 20, strict: 'ignore', trust: false })
+    .use(rehypeContainers(locale))
+    .use(rehypeCode)
     .use(rehypeShiki, {
+      transformers: [
+        transformerMetaHighlight(),
+        transformerNotationDiff(),
+        transformerNotationHighlight(),
+        transformerNotationFocus(),
+        transformerNotationErrorLevel(),
+      ],
+      onError: () =>
+        emitTelemetry({
+          attributes: { locale },
+          component: 'nextjs',
+          event: 'markdown_highlight_failed',
+          level: 'warn',
+        }),
       addLanguageClass: true,
       defaultColor: false,
       fallbackLanguage: 'text',

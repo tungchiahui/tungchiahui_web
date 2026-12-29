@@ -29,7 +29,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const messages = await getMessages()
   const publicMessages = Object.fromEntries(
     Object.entries(messages).filter(
-      ([namespace]) => !['HealthPlan', 'Health', 'HealthActivity', 'Weight'].includes(namespace),
+      ([namespace]) =>
+        !['Markdown', 'HealthPlan', 'Health', 'HealthActivity', 'Weight'].includes(namespace),
     ),
   )
   const t = await getTranslations('Web')

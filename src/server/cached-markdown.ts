@@ -21,7 +21,7 @@ export async function readCachedArticleMarkdown(document: PublicDocument, locale
       // substantially; compress it without changing the browser response or cache owner.
       return { ...metadata, htmlGzip: gzipSync(html).toString('base64') }
     },
-    ['rendered-article-gzip-v1', locale, document.routePath, revision],
+    ['rendered-article-gzip-v2', locale, document.routePath, revision],
     { revalidate: false, tags: [routeCacheTag(document.routePath)] },
   )()
   return Object.freeze({

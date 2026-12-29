@@ -5,6 +5,7 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { z } from 'zod'
+import remarkContainers from '../content/remark-containers'
 
 import remarkContentMath from '../content/remark-math'
 import { localizeContentText } from './content'
@@ -24,6 +25,7 @@ export function localizeContentMarkdown(rawMarkdown: string, locale: AppLocale) 
   const tree = unified()
     .use(remarkParse)
     .use(remarkFrontmatter, ['yaml'])
+    .use(remarkContainers)
     .use(remarkGfm)
     .use(remarkContentMath)
     .parse(source) as Root

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto'
 import { basename, posix } from 'node:path'
-
 import { pinyin } from 'pinyin-pro'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkParse from 'remark-parse'
@@ -8,6 +7,7 @@ import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import { parseDocument } from 'yaml'
 import { z } from 'zod'
+import remarkContainers from '../content/remark-containers'
 import { projectSourceMetadataSchema } from '../projects/contracts'
 import { segmentMarkdownForTranslation } from '../translation/segmentation'
 
@@ -70,7 +70,11 @@ export class ContentRouteCollisionError extends Error {
 }
 
 export function parseFrontmatter(rawMarkdown: string) {
-  const processor = unified().use(remarkParse).use(remarkFrontmatter, ['yaml']).use(remarkRehype)
+  const processor = unified()
+    .use(remarkParse)
+    .use(remarkFrontmatter, ['yaml'])
+    .use(remarkContainers)
+    .use(remarkRehype)
   const parsedTree = processor.parse(rawMarkdown)
   const markdownTree = markdownRootSchema.parse(parsedTree)
   const firstNode = markdownTree.children[0]
