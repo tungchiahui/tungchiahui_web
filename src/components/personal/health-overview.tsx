@@ -7,7 +7,7 @@ import { timeSeriesCurve } from '@/health/chart'
 import { type Measurement, measurementDay, type OwnerHealthSnapshot } from '@/health/contracts'
 import { displayMetricDefinitions, displayMetricValue } from '@/health/display-metrics'
 import { healthPlanPhases, nextPlanTarget } from '@/health/plan'
-import { metricSeries } from '@/health/trends'
+import { defaultSmoothingWindow, metricSeries } from '@/health/trends'
 import { HealthMetricAssessment } from './health-assessment'
 import { panelClass } from './tracker-toolbar'
 
@@ -58,20 +58,21 @@ export function HealthOverview({
   const latestWeight = snapshot.measurements.find(
     (row) => !row.excluded && row.weight !== null,
   )?.weight
-  const cards = useMemo(
-    () =>
-      bodyMetrics.map((metric) => {
-        const latest: Measurement | undefined = snapshot.measurements.find(
-          (row) => displayMetricValue(row, metric) !== null,
-        )
-        const hasTrend = metric !== 'bodyScore' && metric !== 'metabolicAge'
-        const points = hasTrend
-          ? metricSeries(snapshot.measurements, metric, 'smooth', from, today)
-          : []
-        return { metric, latest, hasTrend, points }
-      }),
-    [snapshot.measurements, from, today],
-  )
+  const cards = useMemo(() => {
+    const start =
+      Date.parse(`${from}T00:00:00+08:00`) - Math.floor(defaultSmoothingWindow / 2) * 86400000
+    const recent = snapshot.measurements.filter(
+      (row) => !row.excluded && Date.parse(row.measuredAt) >= start,
+    )
+    return bodyMetrics.map((metric) => {
+      const latest: Measurement | undefined = snapshot.measurements.find(
+        (row) => displayMetricValue(row, metric) !== null,
+      )
+      const hasTrend = metric !== 'bodyScore' && metric !== 'metabolicAge'
+      const points = hasTrend ? metricSeries(recent, metric, 'smooth', from, today) : []
+      return { metric, latest, hasTrend, points }
+    })
+  }, [snapshot.measurements, from, today])
   const renderMetric = ({ metric, latest, hasTrend, points }: (typeof cards)[number]) => {
     const first = points[0],
       last = points.at(-1)

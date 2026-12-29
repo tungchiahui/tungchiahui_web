@@ -125,3 +125,38 @@ it.each(['今天', '昨天'])(
     )
   },
 )
+
+it('blocks a historical meal that has left the 90-day window, retaining its draft', async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(Response.json({ today: after.today, meals: [], presets: [] }))
+  vi.stubGlobal('fetch', fetcher)
+  const saved = vi.fn()
+  const form = (data: HealthSummary) => (
+    <NextIntlClientProvider locale="zh-cn" messages={messages} timeZone="Asia/Shanghai">
+      <NutritionLog
+        summary={data}
+        editor={{ date: '2026-10-03', meal: 'lunch' }}
+        onEdit={vi.fn()}
+        onSaved={saved}
+        onRecord={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  )
+  const page = render(form(before))
+  const editor = within(screen.getByRole('dialog'))
+  const input = editor.getByRole('spinbutton')
+  fireEvent.change(input, { target: { value: '456' } })
+  vi.setSystemTime('2026-12-31T16:00:00Z')
+  page.rerender(form(after))
+  const save = editor.getByRole('button', { name: '保存' })
+  fireEvent.click(save)
+  expect(fetcher).not.toHaveBeenCalled()
+  expect(editor.getByRole('alert')).toHaveTextContent(messages.HealthActivity.Nutrition.dateExpired)
+  fireEvent.click(editor.getByRole('button', { name: '今天' }))
+  expect(input).toHaveValue(456)
+  await act(async () => {
+    fireEvent.click(save)
+  })
+  expect(saved).toHaveBeenCalledWith(after)
+})

@@ -11,8 +11,10 @@ import {
   healthSummarySchema,
   type MealType,
   type MealUpdate,
+  mealDateAllowed,
   mealKcal,
   mealTypes,
+  nutritionPatchSchema,
   shiftDay,
 } from '@/health/activity-contracts'
 import { cn } from '@/lib/utils'
@@ -144,6 +146,7 @@ function MealEditor({
   const [confirmedDay, setConfirmedDay] = useState(summary.today)
   const [checkedDay, setCheckedDay] = useState(summary.today)
   const today = checkedDay > summary.today ? checkedDay : summary.today
+  const expired = !mealDateAllowed(date, today)
   const needsConfirmation = date === confirmedDay && confirmedDay !== today
   const [meal, setMeal] = useState(target.meal)
   const entryFor = (day: string, kind: MealType) =>
@@ -169,7 +172,7 @@ function MealEditor({
   }
   const submitMeal = (update: Exclude<MealUpdate, { action: 'preset' }>) => {
     const now = healthDay(new Date())
-    if (date === confirmedDay && now > confirmedDay) {
+    if (!mealDateAllowed(date, now) || (date === confirmedDay && now > confirmedDay)) {
       setCheckedDay(now)
       return
     }
@@ -207,14 +210,14 @@ function MealEditor({
             date={date}
             onChange={(day) => {
               setConfirmedDay(today)
-              if (needsConfirmation) setDate(day)
+              if (needsConfirmation || expired) setDate(day)
               else choose(day, meal)
             }}
             disabled={saving}
           />
-          {needsConfirmation && (
+          {(expired || needsConfirmation) && (
             <p role="alert" className="mt-3 text-sm">
-              {t('dayChanged')}
+              {t(expired ? 'dateExpired' : 'dayChanged')}
             </p>
           )}
           <fieldset
@@ -331,7 +334,7 @@ export function NutritionLog({
   const [status, setStatus] = useState<SaveStatus>('idle')
   const [editorStatus, setEditorStatus] = useState<SaveStatus>('idle')
   const saving = useRef(false)
-  const date = selection || summary.today
+  const date = mealDateAllowed(selection, summary.today) ? selection : summary.today
   const entries = summary.meals.find((day) => day.date === date)?.entries ?? []
   const recorded = entries.flatMap((entry) => (entry.kcal === null ? [] : [entry.kcal]))
   const formatKcal = (kcal: number) => `${format.number(kcal)} kcal`
@@ -348,13 +351,17 @@ export function NutritionLog({
     try {
       const result = await fetch('/api/ops/health/activity/meals', {
         method: 'PUT',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'x-nutrition-day': summary.today },
         body: JSON.stringify(update),
         cache: 'no-store',
         signal: AbortSignal.timeout(15_000),
       })
       if (!result.ok) throw new Error('nutrition_save_failed')
-      onSaved(healthSummarySchema.parse(await result.json()))
+      const payload: unknown = await result.json()
+      const patch = nutritionPatchSchema.safeParse(payload)
+      if (patch.success && patch.data.today !== summary.today)
+        throw new Error('nutrition_day_mismatch')
+      onSaved(patch.success ? { ...summary, ...patch.data } : healthSummarySchema.parse(payload))
       if (update.action !== 'preset') {
         setSelection(update.date)
         close()

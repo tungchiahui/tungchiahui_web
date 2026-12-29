@@ -87,6 +87,25 @@ export class HealthRepository {
       return work(tx)
     })
   }
+  async refresh(knownRevision: number) {
+    return this.transaction(async (tx) => {
+      const [state] = await tx.select().from(healthState).where(eq(healthState.id, 'owner'))
+      if (!state || state.revision !== knownRevision) return readHealthSnapshot(tx)
+      const planOverrides = await tx
+        .select()
+        .from(healthPlanOverrides)
+        .orderBy(healthPlanOverrides.date)
+      return {
+        revision: state.revision,
+        planOverrides,
+        sync: {
+          lastSuccessAt: state.lastSuccessAt?.toISOString() ?? null,
+          sourceUpdatedAt: state.sourceUpdatedAt?.toISOString() ?? null,
+          lastError: state.lastError ?? null,
+        },
+      }
+    })
+  }
   snapshot() {
     return this.transaction(readHealthSnapshot)
   }

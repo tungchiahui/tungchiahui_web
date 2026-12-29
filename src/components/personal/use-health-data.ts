@@ -4,9 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountSessionResponseSchema } from '@/control-plane/account-contracts'
 import { type OwnerHealthSnapshot, ownerHealthSnapshotSchema } from '@/health/contracts'
 
-export async function healthRequest(path: string, method = 'GET', body?: unknown) {
+export async function healthRequest(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  revision?: number,
+) {
   const response = await fetch(`/api/ops/health/${path}`, {
     method,
+    ...(revision === undefined ? {} : { headers: { 'x-health-revision': String(revision) } }),
     cache: 'no-store',
     signal: AbortSignal.timeout(30000),
     ...(body === undefined
@@ -21,11 +27,15 @@ export function useHealthData() {
   const [snapshot, setSnapshot] = useState<OwnerHealthSnapshot | null>(null)
   const [checking, setChecking] = useState(true)
   const [error, setError] = useState(false)
+  const previous = useRef<OwnerHealthSnapshot | null>(null)
+  const pending = useRef(false)
   const generation = useRef(0)
   const reload = useCallback(
     async (clear = false) => {
+      pending.current = true
       const current = ++generation.current
       if (clear) {
+        previous.current = null
         setSnapshot(null)
         setChecking(true)
       }
@@ -38,24 +48,41 @@ export function useHealthData() {
         const session = accountSessionResponseSchema.parse(await response.json())
         if (current !== generation.current) return
         if (!session.authenticated || session.account.role !== 'owner') {
+          previous.current = null
           setSnapshot(null)
           setError(false)
           return
         }
-        const data = ownerHealthSnapshotSchema.parse(
-          await healthRequest(`snapshot?locale=${encodeURIComponent(locale)}`),
+        const last = previous.current
+        const responseData = await healthRequest(
+          `snapshot?locale=${encodeURIComponent(locale)}`,
+          'GET',
+          undefined,
+          last?.revision,
         )
+        const patch = last
+          ? ownerHealthSnapshotSchema.omit({ measurements: true }).strict().safeParse(responseData)
+          : null
+        const data =
+          last && patch?.success && patch.data.revision === last.revision
+            ? { ...patch.data, measurements: last.measurements }
+            : ownerHealthSnapshotSchema.parse(responseData)
         if (current === generation.current) {
+          previous.current = data
           setSnapshot(data)
           setError(false)
         }
       } catch {
         if (current === generation.current) {
+          previous.current = null
           setSnapshot(null)
           setError(true)
         }
       } finally {
-        if (current === generation.current) setChecking(false)
+        if (current === generation.current) {
+          pending.current = false
+          setChecking(false)
+        }
       }
     },
     [locale],
@@ -72,7 +99,7 @@ export function useHealthData() {
       void reload(true)
     }
     const focus = () => {
-      void reload()
+      if (!pending.current) void reload()
     }
     const storage = (event: StorageEvent) => {
       if (event.key === 'personal-auth-change') auth()
@@ -81,7 +108,7 @@ export function useHealthData() {
     window.addEventListener('storage', storage)
     window.addEventListener('focus', focus)
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void reload()
+      if (document.visibilityState === 'visible') focus()
     }, 60000)
     return () => {
       generation.current++

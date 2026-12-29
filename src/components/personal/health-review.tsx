@@ -1,7 +1,7 @@
 'use client'
 
 import { useLocale, useTranslations } from 'next-intl'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { type Measurement, measurementDay } from '@/health/contracts'
 import { measurementCalendar, periodStart, periodSummaries } from '@/health/trends'
@@ -18,8 +18,11 @@ export function HealthReview({
   const locale = useLocale()
   const [period, setPeriod] = useState<'week' | 'month'>('week')
   const [visible, setVisible] = useState(12)
-  const summaries = periodSummaries(records, period).toReversed()
-  const weeks = periodSummaries(records, 'week')
+  const weeks = useMemo(() => periodSummaries(records, 'week'), [records])
+  const summaries = useMemo(
+    () => (period === 'week' ? weeks : periodSummaries(records, 'month')).toReversed(),
+    [period, weeks, records],
+  )
   const today = measurementDay(new Date().toISOString())
   const currentWeek = Date.parse(periodStart(today, 'week'))
   const bars = Array.from({ length: 12 }, (_, index) => {
@@ -27,7 +30,7 @@ export function HealthReview({
     return { day, summary: weeks.find((week) => week.start === day) }
   })
   const maxChange = Math.max(0.5, ...bars.map((bar) => Math.abs(bar.summary?.change ?? 0)))
-  const calendar = measurementCalendar(records, today)
+  const calendar = useMemo(() => measurementCalendar(records, today), [records, today])
   const format = (value: number | null) =>
     value === null ? '—' : new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)
   return (

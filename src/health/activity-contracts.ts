@@ -135,6 +135,12 @@ export const healthSummarySchema = z.object({
   meals: z.array(mealDay),
   presets: z.array(z.object({ meal: mealType, kcal: mealKcal })),
 })
+export const nutritionPatchSchema = healthSummarySchema
+  .pick({ today: true, meals: true, presets: true })
+  .strict()
+export function mealDateAllowed(date: string, today: string) {
+  return date >= shiftDay(today, -89) && date <= today
+}
 export type HealthSummary = z.infer<typeof healthSummarySchema>
 export type Workout = z.infer<typeof workoutSchema>
 export type HeartPoint = z.infer<typeof heartPointSchema>

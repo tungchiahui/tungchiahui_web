@@ -142,6 +142,25 @@ export class HealthActivityRepository {
     )
   }
 
+  async nutrition(today: string) {
+    const start = shiftDay(today, -89)
+    return this.#client.database.transaction(
+      async (tx) => {
+        await tx.execute(sql`SET LOCAL ROLE site_control_api`)
+        const entries = await tx
+          .select()
+          .from(nutritionEntries)
+          .where(sql`${nutritionEntries.date} BETWEEN ${start} AND ${today}`)
+        const presets = await tx
+          .select()
+          .from(nutritionPresets)
+          .where(sql`${nutritionPresets.date} <= ${today}`)
+        return { today, ...resolveNutrition(start, today, entries, presets) }
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    )
+  }
+
   async saveMeal(input: MealUpdate, today: string) {
     await this.#client.database.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL ROLE site_control_api`)

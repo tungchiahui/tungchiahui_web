@@ -4,7 +4,7 @@ import type { ControlApiConfiguration } from '../control-plane/configuration'
 import { ownerRequestOriginAllowed } from '../control-plane/owner-http'
 import { FixedWindowRateLimiter } from '../control-plane/rate-limit'
 import { localeSchema } from '../domain/persistence'
-import { healthDay, mealUpdate, shiftDay } from './activity-contracts'
+import { healthDay, mealDateAllowed, mealUpdate, nutritionPatchSchema } from './activity-contracts'
 import type { HealthActivityRepository } from './activity-repository'
 import { healthExchangeSchema, measurementInputSchema } from './contracts'
 import { readHealthExport } from './export'
@@ -89,7 +89,11 @@ export function createHealthHttpHandler(
 
       if (path === '/api/ops/health/snapshot' && request.method === 'GET') {
         const locale = localeSchema.parse(url.searchParams.get('locale') ?? 'zh-cn')
-        const snapshot = await repository.snapshot()
+        const known = headers.get('x-health-revision')
+        const snapshot =
+          known === null
+            ? await repository.snapshot()
+            : await repository.refresh(z.coerce.number().int().nonnegative().parse(known))
         return respond(200, {
           ...snapshot,
           ...ownerHealthPlan(locale, snapshot.planOverrides, configuration.healthReferenceProfile),
@@ -104,12 +108,12 @@ export function createHealthHttpHandler(
         if (!activity) return respond(503, { error: 'health_store_unavailable' })
         const update = mealUpdate.parse(body)
         const today = healthDay(new Date())
-        if (
-          update.action !== 'preset' &&
-          (update.date > today || update.date < shiftDay(today, -89))
-        )
+        if (update.action !== 'preset' && !mealDateAllowed(update.date, today))
           return respond(400, { error: 'invalid_date' })
         await activity.saveMeal(update, today)
+        if (headers.get('x-nutrition-day') === today && today === healthDay(new Date())) {
+          return respond(200, nutritionPatchSchema.parse(await activity.nutrition(today)))
+        }
         return respond(200, await activity.summary())
       }
 
