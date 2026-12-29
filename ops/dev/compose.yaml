@@ -160,7 +160,7 @@ services:
   web:
     image: tungchiahui-web-local:phase10
     pull_policy: never
-    command: ["pnpm", "dev", "--webpack", "--hostname", "0.0.0.0"]
+    command: ["pnpm", "exec", "next", "dev", "--webpack", "--hostname", "0.0.0.0"]
     depends_on:
       control-api:
         condition: service_healthy

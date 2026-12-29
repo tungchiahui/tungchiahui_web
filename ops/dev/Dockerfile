@@ -14,6 +14,7 @@ COPY --chown=node:node public ./public
 COPY --chown=node:node services ./services
 COPY --chown=node:node src ./src
 COPY --chown=node:node tools ./tools
+RUN pnpm exec tsx tools/web/build-diagrams.ts
 
 RUN mkdir -p /workspace/.next \
   && chown node:node /workspace/.next

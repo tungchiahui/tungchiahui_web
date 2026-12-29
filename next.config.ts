@@ -37,6 +37,17 @@ const nextConfig: NextConfig = {
         headers: Object.entries(browserSecurityHeaders).map(([key, value]) => ({ key, value })),
         source: '/:path*',
       },
+      ...[':file*', 'graphviz.mjs'].map((file) => ({
+        source: `/markdown-workers/${file}`,
+        headers: [
+          {
+            key: 'Content-Security-Policy',
+            value:
+              "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; script-src 'self'" +
+              (file === 'graphviz.mjs' ? " 'wasm-unsafe-eval'" : ''),
+          },
+        ],
+      })),
     ]
   },
 }
