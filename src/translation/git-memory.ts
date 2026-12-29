@@ -82,8 +82,7 @@ export function validateMemoryEntry(key: string, input: unknown): GitMemoryEntry
   const blocks = segmentMarkdownForTranslation(entry.sourceText)
   const block = blocks.length === 1 ? blocks[0] : undefined
   if (
-    !block ||
-    !block.isTranslatable ||
+    !block?.isTranslatable ||
     block.sourceHash !== entry.sourceHash ||
     block.contextFingerprint !== entry.contextFingerprint ||
     memoryEntryKey(entry) !== key ||

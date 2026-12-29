@@ -45,7 +45,7 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
   return (
     <>
       <header className="mb-6 grid gap-5 lg:grid-cols-[1.6fr_1fr]">
-        <div className={panelClass + ' bg-gradient-to-br from-primary/10 to-card'}>
+        <div className={`${panelClass} bg-gradient-to-br from-primary/10 to-card`}>
           <p className="mb-3 font-medium text-primary text-sm">{copy('routeIntro_badge')}</p>
           <h1 className="font-bold text-3xl tracking-tight sm:text-4xl">
             {copy('routeIntro_title')}
@@ -55,13 +55,13 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
             {copy('routeIntro_finalGoal')}
           </p>
         </div>
-        <dl className={panelClass + ' grid grid-cols-2 gap-5 content-center'}>
+        <dl className={`${panelClass} grid grid-cols-2 gap-5 content-center`}>
           {(
             [
               [t('stages'), stages.length],
               [t('subtasks'), subtasks.length],
               [t('completed'), completed],
-              [t('totalProgress'), progress + '%'],
+              [t('totalProgress'), `${progress}%`],
             ] as const
           ).map(([label, value]) => (
             <div key={label}>
@@ -97,10 +97,10 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
             {(['robot', 'motion', 'research'] as const).map((track) => (
               <article key={track} className={panelClass}>
                 <p className="font-medium text-primary text-sm">
-                  {copy(('tracks_' + track + '_label') as 'tracks_robot_label')}
+                  {copy(`tracks_${track}_label` as 'tracks_robot_label')}
                 </p>
                 <h2 className="mt-2 font-semibold text-lg">
-                  {copy(('tracks_' + track + '_title') as 'tracks_robot_title')}
+                  {copy(`tracks_${track}_title` as 'tracks_robot_title')}
                 </h2>
                 <p className="mt-3 text-muted-foreground text-sm leading-6">
                   {copy(
@@ -132,7 +132,7 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
             {!stage ? <p>{t('emptyPlan')}</p> : null}
             {stage && (
               <>
-                <div className={panelClass + ' mb-5'}>
+                <div className={`${panelClass} mb-5`}>
                   <p className="text-primary text-sm">
                     {localize(stage.title)} · {stage.date}
                   </p>
@@ -164,7 +164,7 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
                               ? 'bg-blue-600'
                               : 'bg-amber-600'
                         }
-                        style={{ width: stage.allocation[track] + '%' }}
+                        style={{ width: `${stage.allocation[track]}%` }}
                       />
                     ))}
                   </div>
@@ -223,8 +223,8 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
                                   <label className="text-sm">
                                     <span>{t('progress')}</span>
                                     <input
-                                      aria-label={title + ' ' + t('progress')}
-                                      className={fieldClass + ' mt-2'}
+                                      aria-label={`${title} ${t('progress')}`}
+                                      className={`${fieldClass} mt-2`}
                                       type="number"
                                       min={0}
                                       max={100}
@@ -238,7 +238,7 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
                                       }}
                                     />
                                     <input
-                                      aria-label={title + ' ' + t('slider')}
+                                      aria-label={`${title} ${t('slider')}`}
                                       className="mt-2 w-full accent-primary"
                                       type="range"
                                       min={0}
@@ -255,8 +255,8 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
                                   <label className="text-sm">
                                     <span>{t('status')}</span>
                                     <select
-                                      aria-label={title + ' ' + t('status')}
-                                      className={fieldClass + ' mt-2'}
+                                      aria-label={`${title} ${t('status')}`}
+                                      className={`${fieldClass} mt-2`}
                                       value={record?.status ?? 'todo'}
                                       onChange={(event) =>
                                         setRecord(subtask.id, {
@@ -274,8 +274,8 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
                                   <label className="text-sm lg:col-span-3">
                                     <span>{t('note')}</span>
                                     <textarea
-                                      aria-label={title + ' ' + t('note')}
-                                      className={fieldClass + ' mt-2'}
+                                      aria-label={`${title} ${t('note')}`}
+                                      className={`${fieldClass} mt-2`}
                                       rows={2}
                                       maxLength={10000}
                                       value={record?.note ?? ''}

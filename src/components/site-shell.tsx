@@ -1,11 +1,10 @@
 import { Search } from 'lucide-react'
-import Link from 'next/link'
 import { getTranslations } from 'next-intl/server'
 import type { ReactNode } from 'react'
-
 import { type AppLocale, locales } from '@/i18n/locales'
 import { localeSwitchPath, type PublicRouteContext, withLocalePrefix } from '@/web/routes'
 import { AccountButton } from './account-button'
+import { ContentLink as Link } from './content-link'
 import { MobileNavigation } from './mobile-navigation'
 import { ThemeToggle } from './theme-toggle'
 
