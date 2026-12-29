@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./markdown.css";
+@source not "../../public/markdown-workers";
 
 :root {
   --background: oklch(0.985 0.002 247.839);

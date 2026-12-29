@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { MarkdownHeading } from '@/web/markdown'
-
 import { ContentLink } from './content-link'
+import { installCode } from './markdown/controls'
+import { installTabs } from './markdown/tabs'
 import { ReaderNavigationPanel } from './reader-navigation-panel'
 import { type ReadingDocument, useReadingBookmark } from './reading-tools'
 import { useReaderNavigation } from './use-reader-navigation'
@@ -20,6 +21,7 @@ type NavigationItem = Readonly<{
 }>
 
 type ReaderLabels = Readonly<{
+  extensions?: import('./markdown/controls').Labels
   close: string
   codeCopied: string
   copyCode: string
@@ -29,13 +31,6 @@ type ReaderLabels = Readonly<{
   imagePreview: string
   tableOfContents: string
 }>
-
-function getCodeLanguage(pre: HTMLPreElement) {
-  const languageClass = Array.from(pre.querySelector('code')?.classList ?? []).find((className) =>
-    className.startsWith('language-'),
-  )
-  return languageClass ? languageClass.slice('language-'.length).toUpperCase() : 'CODE'
-}
 
 function Toc({
   activeId,
@@ -164,47 +159,23 @@ export function ArticleReader({
     const content = contentRef.current
     if (!content || !html) return
     const cleanup: Array<() => void> = []
-    for (const pre of content.querySelectorAll('pre')) {
-      const wrapper = document.createElement('div')
-      wrapper.className = 'code-block'
-      pre.before(wrapper)
-      const toolbar = document.createElement('div')
-      toolbar.className = 'code-toolbar'
-      const language = document.createElement('span')
-      language.className = 'code-language'
-      language.textContent = getCodeLanguage(pre)
-      language.dataset.codeLanguage = language.textContent
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = 'code-copy-button'
-      button.textContent = labels.copyCode
-      const copy = async () => {
-        const source = pre.textContent ?? ''
-        try {
-          await navigator.clipboard.writeText(source)
-        } catch {
-          const textarea = document.createElement('textarea')
-          textarea.value = source
-          textarea.style.position = 'fixed'
-          textarea.style.opacity = '0'
-          document.body.append(textarea)
-          textarea.select()
-          document.execCommand('copy')
-          textarea.remove()
-        }
-        button.textContent = labels.codeCopied
-        window.setTimeout(() => {
-          button.textContent = labels.copyCode
-        }, 1_500)
-      }
-      button.addEventListener('click', copy)
-      toolbar.append(language, button)
-      wrapper.append(toolbar, pre)
-      cleanup.push(() => {
-        button.removeEventListener('click', copy)
-        wrapper.replaceWith(pre)
-      })
-    }
+    const controller = new AbortController()
+    const { signal } = controller
+    cleanup.push(() => controller.abort())
+    if (labels.extensions) installTabs(content, labels.extensions, signal)
+    const diagrams = Array.from(content.querySelectorAll('pre')).flatMap(
+      (pre) =>
+        installCode(pre, labels.extensions, labels.copyCode, labels.codeCopied, signal) ?? [],
+    )
+    if (diagrams.length)
+      void import('./markdown/diagrams')
+        .then(({ installDiagrams }) => {
+          if (!signal.aborted) installDiagrams(diagrams, signal)
+        })
+        .catch(() => {
+          if (!signal.aborted)
+            for (const { toolbar, labels } of diagrams) toolbar.append(labels.failed)
+        })
     for (const candidate of content.querySelectorAll('img')) {
       const source = candidate.getAttribute('src')
       if (!source) continue
@@ -253,7 +224,7 @@ export function ArticleReader({
     return () => {
       for (const dispose of cleanup) dispose()
     }
-  }, [html, labels.codeCopied, labels.copyCode, router])
+  }, [html, labels.codeCopied, labels.copyCode, labels.extensions, router])
 
   useEffect(() => {
     if (!drawer) return

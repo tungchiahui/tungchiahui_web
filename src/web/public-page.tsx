@@ -37,6 +37,7 @@ import { techFootprintPayloadSchema } from '@/control-plane/contracts'
 import { contentTypeSchema } from '@/domain/persistence'
 import { localizeContentText } from '@/i18n/content'
 import type { AppLocale } from '@/i18n/locales'
+import { messagesForLocale } from '@/i18n/messages'
 import { emptyTechPayload } from '@/personal/contracts'
 import { isProjectPreview } from '@/projects/contracts'
 import { readCachedSearch } from '@/search/cache'
@@ -932,6 +933,7 @@ async function ArticlePage({
           close: t('close'),
           codeCopied: t('codeCopied'),
           copyCode: t('copyCode'),
+          extensions: messagesForLocale(context.locale).Markdown,
           documentNavigation: t('documentNavigation'),
           jumpChapter: t('jumpChapter'),
           noChapter: t('noChapter'),

@@ -9,6 +9,7 @@ import { ApplicationJobRepository } from '../../src/control-plane/application-jo
 import type { ActorIdentity } from '../../src/control-plane/contracts'
 import { developmentProjectFiles } from '../../src/database/project-seed'
 import { TranslationMemoryRepository } from '../../src/translation/repository'
+import { mermaidFixture, mixedFixture } from '../../tests/fixtures/markdown-extensions'
 
 const commitA = 'a'.repeat(40)
 const commitB = 'b'.repeat(40)
@@ -57,7 +58,7 @@ const snapshotAFiles = [
   },
   {
     path: 'content/posts/2026-02-09-新的todolist界面.md',
-    contents: markdown(['title: 新的 todolist 界面'], '# Todo'),
+    contents: markdown(['title: 新的 todolist 界面'], mixedFixture),
   },
   {
     path: 'content/posts/2026-07-21-VSCode任务栏启动Codex插件打不开.md',
@@ -68,7 +69,7 @@ const snapshotAFiles = [
   },
   {
     path: 'content/wiki/2024-10-03-Docker教程/index.md',
-    contents: markdown(['title: Docker 教程'], '# Docker'),
+    contents: markdown(['title: Docker 教程'], `# Docker\n\n${mermaidFixture}`),
   },
   {
     path: 'content/wiki/2023-10-05-Cplusplus教学/0100-C++开发环境搭建与测试.md',

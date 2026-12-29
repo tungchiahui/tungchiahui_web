@@ -89,7 +89,10 @@ export function useReaderNavigation(
       // Keep the destination highlighted while images settle, avoiding intermediate TOC flashes.
       const active =
         navigation?.heading ??
-        nodes.findLast((heading) => heading.getBoundingClientRect().top <= offset + 24) ??
+        nodes.findLast(
+          (heading) =>
+            !heading.closest('[hidden]') && heading.getBoundingClientRect().top <= offset + 24,
+        ) ??
         nodes[0]
       setActiveId(active?.id)
     }
@@ -122,6 +125,10 @@ export function useReaderNavigation(
       })
     }
     const navigate = (heading: HTMLElement, animated: boolean, addHistory: boolean) => {
+      for (let node = heading.parentElement; node && node !== content; node = node.parentElement) {
+        if (node instanceof HTMLDetailsElement) node.open = true
+        if (node.classList.contains('md-panel')) node.dispatchEvent(new Event('reveal-heading'))
+      }
       stopNavigation()
       if (addHistory) {
         const hash = `#${encodeURIComponent(heading.id)}`

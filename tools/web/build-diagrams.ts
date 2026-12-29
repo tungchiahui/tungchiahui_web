@@ -61,7 +61,7 @@ const result = await build({
 for (const file of await readdir(outdir)) {
   if (
     /^lib-[A-Z0-9]+\.mjs$/.test(file) &&
-    !Object.hasOwn(result.metafile.outputs, outdir + '/' + file)
+    !Object.hasOwn(result.metafile.outputs, `${outdir}/${file}`)
   )
     await unlink(join(outdir, file))
 }
