@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { MarkdownHeading } from '@/web/markdown'
 import { ContentLink } from './content-link'
-import { copyReaderText, installCode } from './markdown/controls'
+import { copyReaderText } from './markdown/controls'
 import { installTabs } from './markdown/tabs'
 import { ReaderNavigationPanel } from './reader-navigation-panel'
 import { type ReadingDocument, useReadingBookmark } from './reading-tools'
@@ -150,6 +150,7 @@ export function ArticleReader({
   const router = useRouter()
   const [drawer, setDrawer] = useState<'document' | 'toc' | undefined>()
   const [image, setImage] = useState<Readonly<{ alt: string; src: string }> | undefined>()
+  const [tools, setTools] = useState<React.ReactNode>(null)
   const hasToc = headings.length > 1
   const activeId = useReaderNavigation(readerRef, contentRef, headings, html)
   useReadingBookmark(reading, activeId)
@@ -165,19 +166,16 @@ export function ArticleReader({
     const { signal } = controller
     cleanup.push(() => controller.abort())
     if (labels.extensions) installTabs(content, labels.extensions, signal)
-    const diagrams = Array.from(content.querySelectorAll('pre')).flatMap(
-      (pre) =>
-        installCode(pre, labels.extensions, labels.copyCode, labels.codeCopied, signal) ?? [],
-    )
-    if (diagrams.length)
-      void import('./markdown/diagrams')
-        .then(({ installDiagrams }) => {
-          if (!signal.aborted) installDiagrams(diagrams, signal)
+    const codes = Array.from(content.querySelectorAll('pre'))
+    if (codes.length)
+      void import('./markdown/toolbars')
+        .then(({ mountToolbars }) => {
+          if (!signal.aborted) setTools(mountToolbars(codes, labels, signal))
         })
         .catch(() => {
-          if (!signal.aborted)
-            for (const { toolbar, labels } of diagrams) toolbar.append(labels.failed)
+          // The server-rendered source stays usable without the optional controls.
         })
+    cleanup.push(() => setTools(null))
     const timers = new Map<HTMLButtonElement, number>()
     cleanup.push(() => {
       for (const id of timers.values()) window.clearTimeout(id)
@@ -269,6 +267,7 @@ export function ArticleReader({
     labels.copyError,
     reading,
     router,
+    labels,
   ])
 
   useEffect(() => {
@@ -326,6 +325,7 @@ export function ArticleReader({
           // biome-ignore lint/security/noDangerouslySetInnerHtml: Markdown is sanitized before this client boundary.
           dangerouslySetInnerHTML={markup}
         />
+        {tools}
         {hasToc ? (
           <ReaderNavigationPanel
             className="article-reader-toc hidden xl:block"

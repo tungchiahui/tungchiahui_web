@@ -1,10 +1,8 @@
-import { button, compact, type installCode, save } from './controls'
+import { type Block, type Labels, save } from './controls'
 import { engines } from './engine'
 import { png, safeDrawing } from './svg'
 
-type Block = NonNullable<ReturnType<typeof installCode>>
-
-export function installDiagrams(blocks: Block[], signal: AbortSignal) {
+export function installDiagrams(blocks: Block[], labels: Labels, signal: AbortSignal) {
   const render = engines(signal)
   const visible = new Set<Element>()
   const refresh = new Map<Element, () => void>()
@@ -37,7 +35,9 @@ export function installDiagrams(blocks: Block[], signal: AbortSignal) {
     { once: true },
   )
   for (const [i, block] of blocks.entries()) {
-    const { wrapper, toolbar, pre, control, wrap, labels, format, source, dialog } = block
+    const { wrapper, pre, source, dialog } = block
+    if (!block.format) continue
+    const format = block.format
     const status = document.createElement('span')
     status.className = 'md-status'
     status.setAttribute('role', 'status')
@@ -50,36 +50,50 @@ export function installDiagrams(blocks: Block[], signal: AbortSignal) {
     surface.setAttribute('role', 'img')
     viewport.append(surface)
     wrapper.append(status, viewport)
-    const actions = document.createElement('div')
-    actions.className = 'md-chart-actions'
-    actions.hidden = true
     let drawing: ReturnType<typeof safeDrawing> | undefined
     let dark: boolean | undefined
     let original = false
     let scale = 1
     let generation = 0
-    const mode = button(
-      labels.original,
-      () => {
-        original = !original
-        display()
-      },
-      signal,
-    )
-    mode.hidden = true
-    toolbar.insertBefore(mode, control)
-    toolbar.insertBefore(actions, control)
+    function publish() {
+      block.notify(
+        drawing
+          ? {
+              original,
+              scale,
+              reset,
+              zoom,
+              showSource(next) {
+                original = next
+                display()
+              },
+              svg() {
+                if (drawing)
+                  save(new Blob([drawing.xml], { type: 'image/svg+xml' }), `${format}.svg`)
+              },
+              png() {
+                if (drawing)
+                  void png(drawing, format).catch(() => {
+                    if (signal.aborted) return
+                    status.textContent = labels.failed
+                    original = true
+                    display()
+                  })
+              },
+            }
+          : undefined,
+      )
+    }
     function display() {
-      mode.textContent = original ? labels.preview : labels.original
-      mode.hidden = !drawing
       pre.hidden = Boolean(drawing && !original)
-      wrap.hidden = pre.hidden
-      viewport.hidden = actions.hidden = !pre.hidden
+      viewport.hidden = !pre.hidden
+      publish()
     }
     function zoom(value: number, x = viewport.clientWidth / 2, y = viewport.clientHeight / 2) {
       const next = Math.min(8, Math.max(0.25, value))
       const ratio = next / scale
       scale = next
+      publish()
       const width = drawing?.width ?? 0
       surface.style.width = `max(${scale * 100}%, ${Math.min(width, 600) * scale}px)`
       surface.style.maxWidth = `${Math.max(420, width) * scale}px`
@@ -89,42 +103,6 @@ export function installDiagrams(blocks: Block[], signal: AbortSignal) {
       zoom(1)
       viewport.scrollTo(0, 0)
     }
-    actions.append(
-      compact(
-        button(labels.zoomOut, () => zoom(scale / 1.25), signal),
-        '−',
-      ),
-      compact(
-        button(labels.zoomIn, () => zoom(scale * 1.25), signal),
-        '+',
-      ),
-      compact(button(labels.reset, reset, signal), '↺'),
-      compact(
-        button(
-          labels.svg,
-          () => {
-            if (drawing) save(new Blob([drawing.xml], { type: 'image/svg+xml' }), `${format}.svg`)
-          },
-          signal,
-        ),
-        'SVG',
-      ),
-      compact(
-        button(
-          labels.png,
-          () => {
-            if (drawing)
-              void png(drawing, format).catch(() => {
-                status.textContent = labels.failed
-                original = true
-                display()
-              })
-          },
-          signal,
-        ),
-        'PNG',
-      ),
-    )
     let moved = false
     const pointers = new Map<number, PointerEvent>()
     function distance() {
@@ -134,7 +112,7 @@ export function installDiagrams(blocks: Block[], signal: AbortSignal) {
     viewport.addEventListener(
       'click',
       () => {
-        if (!moved && !dialog.open) control.click()
+        if (!moved && !dialog.open) block.fullscreen()
       },
       { signal },
     )

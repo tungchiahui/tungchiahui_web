@@ -47,7 +47,7 @@ describe('article render cache identity', () => {
   it('reuses the render cache key and restores HTML for repeated content', async () => {
     await readCachedArticleMarkdown(document, 'zh-cn')
     const result = await readCachedArticleMarkdown(document, 'zh-cn')
-    expect([...state.entries.keys()][0]).toContain('rendered-article-gzip-v2')
+    expect([...state.entries.keys()][0]).toContain('rendered-article-gzip-v3')
     expect(result.html).toBe('rendered')
     expect(result).not.toHaveProperty('htmlGzip')
     expect(renderArticleMarkdown).toHaveBeenCalledTimes(1)

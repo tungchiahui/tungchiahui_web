@@ -1,0 +1,430 @@
+/* The code, dialog and controls move together. Clip without creating a scroll
+   ancestor so the toolbar sticks below the measured site header. */
+.prose-site .code-block {
+  overflow: clip;
+  container: code / inline-size;
+  scroll-margin-top: var(--reader-anchor-offset, 96px);
+  --tool-ink: #475569;
+  --tool-fill: #f5f7fa;
+  --tool-line: #dce3eb;
+  --tool-highlight: #e3edff;
+  --tool-blue: #185ac7;
+  --tool-panel: #fff;
+}
+.dark .prose-site .code-block {
+  --tool-ink: #c6d3e5;
+  --tool-fill: #182437;
+  --tool-line: #324258;
+  --tool-highlight: #253f63;
+  --tool-blue: #9bc3ff;
+  --tool-panel: #101828;
+}
+.code-block .code-toolbar,
+.md-name,
+.md-wide,
+.md-font,
+.md-switch,
+.md-chart-actions,
+.md-selection {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.code-block .code-toolbar {
+  position: sticky;
+  top: max(0px, calc(var(--reader-anchor-offset, 96px) - 24px));
+  z-index: 4;
+  justify-content: flex-start;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 8px 0 14px;
+  white-space: nowrap;
+  background: var(--tool-fill);
+  border-color: var(--tool-line);
+  color: var(--tool-ink);
+  font:
+    500 12px / 1.2 system-ui,
+    sans-serif;
+}
+.md-name {
+  margin-right: auto;
+  min-width: 0;
+  gap: 8px;
+}
+.md-name svg {
+  flex: none;
+}
+.md-filename,
+.md-filename span,
+.code-toolbar .code-language {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.md-filename {
+  display: flex;
+  min-width: 0;
+  font:
+    600 13px / 1.6 ui-monospace,
+    monospace;
+}
+.code-toolbar .code-language {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: inherit;
+}
+.md-filename + .code-language {
+  flex: none;
+  max-width: 9em;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border: 1px solid var(--tool-line);
+  border-radius: 5px;
+}
+.code-block :is(.md-control, .code-copy-button, .md-selection, .md-switch button, .md-font button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.2;
+  font-weight: 500;
+  color: var(--tool-ink);
+  cursor: pointer;
+}
+.code-block button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.code-block button:focus-visible,
+.md-tab-list button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.code-block
+  :is(.code-toolbar, .md-chart-actions)
+  button:is(:hover, :focus-visible, [aria-pressed="true"], [aria-expanded="true"]):not(:disabled),
+.code-block .md-selection {
+  color: var(--tool-blue);
+  background: var(--tool-highlight);
+}
+.code-block button.md-small {
+  display: none;
+}
+.code-block .code-copy-button {
+  width: 76px;
+  font-weight: 600;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.code-block .code-copy-button[data-status="success"] {
+  color: #08794d;
+  background: #dff8e9;
+}
+.code-block .code-copy-button[data-status="failed"] {
+  color: #b42331;
+  background: #ffeaed;
+}
+.dark .code-block .code-copy-button[data-status="success"] {
+  color: #78eeb9;
+  background: #163d37;
+}
+.dark .code-block .code-copy-button[data-status="failed"] {
+  color: #ff9ba1;
+  background: #4c2332;
+}
+.md-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--tool-line);
+  margin: 0 4px;
+}
+.md-switch,
+.md-font {
+  padding: 2px;
+  background: var(--tool-line);
+  border-radius: 7px;
+  margin-right: 5px;
+}
+.code-block .md-switch button,
+.code-block .md-font button {
+  height: 26px;
+  min-width: 26px;
+}
+.code-block .md-switch button[aria-pressed="true"] {
+  background: var(--tool-panel);
+  color: var(--tool-blue);
+  box-shadow: 0 1px 2px #17255415;
+}
+.code-block .md-font button {
+  font-variant-numeric: tabular-nums;
+}
+.md-control.md-download {
+  gap: 1px;
+}
+.md-popover {
+  z-index: 105;
+}
+.md-options {
+  min-width: 10.75rem;
+  max-width: min(90vw, 22rem);
+  overflow: auto;
+  max-height: var(--available-height);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 5px 20px #0f172a22;
+  font:
+    500 13px / 1.45 system-ui,
+    sans-serif;
+}
+.md-options [role^="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 5px 10px;
+  cursor: pointer;
+  border-radius: 6px;
+  outline: none;
+}
+.md-options [data-highlighted] {
+  background: var(--background);
+  color: var(--primary);
+}
+.md-options svg:last-child:not(:first-child) {
+  margin-left: auto;
+  color: var(--primary);
+}
+@media (hover: hover) {
+  .code-block [data-tip] {
+    position: relative;
+  }
+  .code-block [data-tip]:is(:hover, :focus-visible):not([aria-expanded="true"])::after {
+    content: attr(data-tip);
+    position: absolute;
+    z-index: 2;
+    top: calc(100% + 4px);
+    right: 0;
+    pointer-events: none;
+    background: #1b293e;
+    color: white;
+    padding: 5px 8px;
+    white-space: nowrap;
+    border-radius: 5px;
+    font:
+      500 12px / 1.4 system-ui,
+      sans-serif;
+    box-shadow: 0 2px 8px #0002;
+  }
+  .md-chart-actions [data-tip]:is(:hover, :focus-visible)::after {
+    top: auto;
+    bottom: calc(100% + 5px);
+  }
+}
+.code-block .md-footer:empty,
+.md-chart-actions:empty {
+  display: none;
+}
+.md-footer {
+  position: relative;
+  background: var(--tool-fill);
+  border-top: 1px solid var(--tool-line);
+}
+.code-block .md-footer button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 40px;
+  cursor: pointer;
+  color: var(--tool-blue);
+  font: 500 13px / 1.4 system-ui;
+}
+.md-footer button:hover {
+  background: var(--tool-highlight);
+}
+.md-fold pre {
+  max-height: calc(20lh + 1rem);
+  overflow-y: hidden;
+}
+.md-fold pre:has(.line:nth-of-type(21)) {
+  padding-bottom: 0;
+}
+.md-fold pre:not(:has(.line)) + .md-footer::before,
+.md-fold pre:has(.line:nth-of-type(21)) + .md-footer::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 100%;
+  height: 48px;
+  background: linear-gradient(transparent, var(--tool-fill));
+}
+.prose-site .md-wrap pre,
+.prose-site .md-wrap pre code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.prose-site .md-wrap .line {
+  width: 100%;
+}
+.prose-site .md-selected {
+  outline: 1px solid color-mix(in srgb, var(--tool-blue) 28%, transparent);
+  background: var(--tool-highlight);
+}
+.prose-site .md-numbered .line {
+  position: relative;
+  padding-left: calc(var(--gutter) + 1.6rem);
+}
+.md-numbered .md-line-number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--gutter) + 1rem);
+  text-align: right;
+  font: inherit;
+  color: var(--tool-ink);
+  opacity: 0.72;
+  cursor: pointer;
+  user-select: none;
+  padding-right: 0.45rem;
+}
+.md-line-number::before {
+  content: attr(data-number);
+}
+.md-numbered .md-line-number:hover,
+.md-selected .md-line-number {
+  opacity: 1;
+  color: var(--tool-blue);
+  background: var(--tool-highlight);
+}
+.md-preview .code-block .code-toolbar {
+  position: static;
+  flex: none;
+}
+.md-preview .code-block pre {
+  font-size: var(--md-font, 14px);
+  line-height: 1.5;
+}
+.md-preview .md-viewport {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: safe center;
+}
+.md-chart-actions {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  border: 1px solid var(--tool-line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tool-panel) 94%, transparent);
+  padding: 2px;
+  box-shadow: 0 2px 8px #0f172a12;
+  color: var(--tool-ink);
+  transition: opacity 0.14s;
+}
+.md-chart-actions output {
+  width: 4ch;
+  text-align: center;
+  font:
+    500 12px / 1.2 ui-monospace,
+    monospace;
+}
+.md-drawing .md-viewport {
+  padding-bottom: 48px;
+}
+@media (min-width: 641px) and (hover: hover) and (pointer: fine) {
+  .code-block:not(:hover, :focus-within) .md-chart-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .md-preview[open] .code-block .md-chart-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@container code (max-width: 620px) {
+  .code-block .code-toolbar {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 3px 0 9px;
+    gap: 0;
+  }
+  .code-block .md-wide,
+  .md-name svg,
+  .md-filename + .code-language,
+  .md-switch button span,
+  .md-download svg + svg {
+    display: none;
+  }
+  .code-block button.md-small {
+    display: inline-flex;
+  }
+  .code-block :is(.md-control, .code-copy-button, .md-selection, .md-switch button) {
+    height: 40px;
+    min-width: 40px;
+  }
+  .code-block .md-switch button[aria-pressed="true"] {
+    display: none;
+  }
+  .md-switch {
+    background: none;
+    padding: 0;
+    margin: 0;
+  }
+  .md-divider {
+    margin: 0 2px;
+  }
+  .code-block .code-copy-button {
+    width: 74px;
+  }
+  .md-chart-actions {
+    bottom: 5px;
+    right: 6px;
+  }
+  .md-drawing .md-viewport {
+    padding-bottom: 54px;
+  }
+  .code-block .md-selection {
+    font-size: 11px;
+    max-width: 94px;
+    overflow: hidden;
+  }
+}
+@media (max-width: 640px) {
+  .md-panel,
+  .md-details {
+    padding-inline: 0.7rem;
+  }
+  /* Keep the floating music trigger clear of the reset button. */
+  .md-fence > .code-block .md-chart-actions {
+    right: min(52px, max(6px, 100% - 188px));
+  }
+  .code-block .has-focused .line:has(.md-line-number:focus-visible),
+  .code-block .has-focused .line.md-selected {
+    opacity: 1;
+  }
+  .md-options [role^="menuitem"] {
+    min-height: 42px;
+  }
+}
+@media print {
+  .md-footer,
+  .md-chart-actions,
+  .md-numbered .md-line-number {
+    display: none;
+  }
+}

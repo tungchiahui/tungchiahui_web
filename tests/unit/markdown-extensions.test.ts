@@ -167,3 +167,8 @@ describe('technical Markdown', () => {
     }
   })
 })
+
+it('supports an explicit fold override even when both options are present', async () => {
+  const { html } = await renderMarkdown(fence('cpp fold no-fold', 'int value;\n'.repeat(90)))
+  expect(html).toContain('data-fold="no"')
+})

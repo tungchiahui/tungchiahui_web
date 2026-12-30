@@ -78,7 +78,11 @@ export function rehypeCode() {
           dataTitle: title?.[1],
           dataDiagram: format && !/(?:^|\s)source-only(?=\s|$)/.test(flags) ? format : undefined,
           dataLines: numbers ? Number(numbers[1] ?? 1) : undefined,
-          dataFold: /(?:^|\s)fold(?=\s|$)/.test(flags) ? 'yes' : undefined,
+          dataFold: /(?:^|\s)no-fold(?=\s|$)/.test(flags)
+            ? 'no'
+            : /(?:^|\s)fold(?=\s|$)/.test(flags)
+              ? 'yes'
+              : undefined,
         },
         children: [node],
       }

@@ -1,5 +1,16 @@
 {
   "Markdown": {
+    "more": "更多操作",
+    "source": "原始碼",
+    "export": "下載",
+    "numbers": "顯示行號",
+    "lineHint": "第 {line} 行，按一下選取範圍，按兩下複製本行",
+    "copyLines": "複製所選行",
+    "expandAll": "展開全部程式碼（共 {count} 行）",
+    "smaller": "縮小字體",
+    "larger": "放大字體",
+    "fontReset": "重設字體大小",
+    "failedShort": "失敗",
     "NOTE": "備註",
     "TIP": "提示",
     "IMPORTANT": "重要",

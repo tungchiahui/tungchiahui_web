@@ -1,5 +1,16 @@
 {
   "Markdown": {
+    "more": "更多操作",
+    "source": "源码",
+    "export": "下载",
+    "numbers": "显示行号",
+    "lineHint": "第 {line} 行，点击选择范围，双击复制本行",
+    "copyLines": "复制选中行",
+    "expandAll": "展开全部代码（共 {count} 行）",
+    "smaller": "减小字号",
+    "larger": "增大字号",
+    "fontReset": "重置字号",
+    "failedShort": "失败",
     "NOTE": "备注",
     "TIP": "提示",
     "IMPORTANT": "重要",
