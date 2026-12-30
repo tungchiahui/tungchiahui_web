@@ -51,16 +51,22 @@ function resultPlan(result: z.infer<typeof operationEnvelopeSchema>) {
   return retentionCleanupPlanSchema.parse(result.operation.result?.plan)
 }
 
-export async function runRetentionCleanup(input: Readonly<{ execute: boolean; reason: string }>) {
+export async function runRetentionCleanup(
+  input: Readonly<{ dockerOnly?: boolean; execute: boolean; reason: string }>,
+) {
+  const scope = input.dockerOnly ? { dockerOnly: true } : {}
   const evaluatedAt = new Date().toISOString()
   const planned = await createOperation(
-    { action: 'retention-cleanup', environment: 'production', evaluatedAt, mode: 'plan' },
+    { ...scope, action: 'retention-cleanup', environment: 'production', evaluatedAt, mode: 'plan' },
     `${input.reason} (dry-run plan)`,
   )
   const plan = resultPlan(planned)
+  if (input.dockerOnly && plan.backup.delete.length > 0)
+    throw new Error('Docker-only plan unexpectedly includes backups')
   if (!input.execute) return Object.freeze({ executed: false, plan })
   const executed = await createOperation(
     {
+      ...scope,
       action: 'retention-cleanup',
       confirmation: 'RETENTION-CLEANUP-PRODUCTION',
       environment: 'production',

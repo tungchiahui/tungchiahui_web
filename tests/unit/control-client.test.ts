@@ -170,3 +170,26 @@ describe('control client transient retry boundary', () => {
     }
   })
 })
+
+it('retries EdgeOne 522 once for reads only, including when a write has an idempotency key', async () => {
+  vi.useFakeTimers()
+  useLocalControlApi()
+  const request = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => Response.json({ error: 'timeout' }, { status: 522 }))
+  vi.stubGlobal('fetch', request)
+  const read = expect(controlRequest('/api/ops/status', { purpose: 'read' })).rejects.toThrow(
+    /2 attempts.*522/,
+  )
+  await vi.runAllTimersAsync()
+  await read
+  expect(request).toHaveBeenCalledTimes(2)
+  await expect(
+    controlRequest('/api/ops/deployments', {
+      purpose: 'write',
+      method: 'POST',
+      idempotencyKey: 'unit-key',
+    }),
+  ).rejects.toThrow('522')
+  expect(request).toHaveBeenCalledTimes(3)
+})

@@ -4,6 +4,15 @@ import { createBackupRequestBody } from '../../tools/recovery/control-client'
 import { assertToolchain, parseSiteCommand, SiteUsageError } from '../../tools/site-command'
 
 describe('site command boundary', () => {
+  it('keeps Docker-only cleanup in preview unless execution is confirmed', () => {
+    const args = ['cleanup', 'retention', '--docker-only']
+    expect(parseSiteCommand(args)).toMatchObject({ dockerOnly: true, execute: false })
+    expect(() => parseSiteCommand([...args, '--execute'])).toThrow(SiteUsageError)
+    expect(
+      parseSiteCommand([...args, '--execute', '--confirm', 'RETENTION-CLEANUP-PRODUCTION']),
+    ).toMatchObject({ dockerOnly: true, execute: true })
+  })
+
   it('parses the Phase 2 command surface', () => {
     expect(parseSiteCommand(['check'])).toEqual({ kind: 'check' })
     expect(parseSiteCommand(['test'])).toEqual({ kind: 'test' })

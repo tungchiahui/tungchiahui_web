@@ -1,9 +1,9 @@
 'use client'
 
-import { useLocale, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import type { AppLocale } from '@/i18n/locales'
+
 import type { TechPayload } from '@/personal/contracts'
 import {
   addStage,
@@ -13,7 +13,7 @@ import {
   editStage,
   editSubtask,
   editTask,
-  localizeRoadmapText,
+  type LocalizedText,
   moveStage,
   moveSubtask,
   moveTask,
@@ -214,12 +214,14 @@ function RoadmapForm({
 export function RoadmapEditor({
   payload,
   onCommit: commit,
+  title,
 }: {
+  title: (value: LocalizedText) => string
   payload: TechPayload
   onCommit: (value: TechPayload) => void
 }) {
   const t = useTranslations('TechEdit')
-  const locale = useLocale() as AppLocale
+
   const [editing, setEditing] = useState<Editing | null>(null)
   const [showArchived, setShowArchived] = useState(false)
   const [actionError, setActionError] = useState(false)
@@ -233,8 +235,7 @@ export function RoadmapEditor({
   }
   const onCommit = commit
   const stages = payload.roadmap.stages.toSorted((a, b) => a.position - b.position)
-  const title = (value: { zhCN: string; en?: string | undefined }) =>
-    localizeRoadmapText(value, locale)
+
   const actions = (kind: Kind, id: string, archived: boolean) => (
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => setEditing({ kind, id })}>{t('edit')}</Button>

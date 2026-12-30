@@ -7,7 +7,8 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts')
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
-  devIndicators: { position: 'bottom-right' },
+  // Keep the dev badge out of the mobile player's hit area in the Playwright stack.
+  devIndicators: process.env.SITE_RUNTIME_MODE === 'test' ? false : { position: 'bottom-right' },
   // Keep a single authoritative head when navigating between a resume and its
   // projects; streamed metadata can retain the previous canonical in Next 16.
   htmlLimitedBots: /.*/,

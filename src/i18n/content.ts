@@ -4,10 +4,7 @@ import type { AppLocale } from './locales'
 
 export type ContentLocaleState = 'converted' | 'fallback' | 'mixed' | 'source' | 'translated'
 
-const converters = {
-  'zh-hk': OpenCC.Converter({ from: 'cn', to: 'hk' }),
-  'zh-tw': OpenCC.Converter({ from: 'cn', to: 'twp' }),
-} as const
+const converters: Partial<Record<'zh-hk' | 'zh-tw', ReturnType<typeof OpenCC.Converter>>> = {}
 
 const dynamicProtectedPattern =
   /https?:\/\/[^\s<>()]+|[A-Za-z][A-Za-z0-9]*(?:[._:/#@+-][A-Za-z0-9]+)+/gu
@@ -40,6 +37,10 @@ export function contentLocaleState(locale: AppLocale): ContentLocaleState {
 
 export function localizeContentText(value: string, locale: AppLocale) {
   if (locale === 'zh-cn' || locale === 'en-us') return value
+  converters[locale] ??= OpenCC.Converter({
+    from: 'cn',
+    to: locale === 'zh-hk' ? 'hk' : 'twp',
+  })
   const converter = converters[locale]
   const exceptions = new Map(
     contentGlossary.exceptions.map((entry) => [entry.source, entry.targets[locale]] as const),

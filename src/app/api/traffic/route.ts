@@ -1,11 +1,16 @@
 import { z } from 'zod'
-import { listTrafficQuerySchema, publicTrafficQuerySchema } from '@/analytics/public-traffic'
-import { readListTraffic, readPublicTraffic } from '@/analytics/umami-public'
+import {
+  listTrafficQuerySchema,
+  publicTrafficQuerySchema,
+  wikiBatchSchema,
+} from '@/analytics/public-traffic'
+import { readListTraffic, readPublicTraffic, readPublicWikiBatch } from '@/analytics/umami-public'
 import { safeErrorAttributes } from '@/observability/telemetry'
 
 export const dynamic = 'force-dynamic'
 
 const querySchema = z.union([
+  wikiBatchSchema,
   listTrafficQuerySchema,
   z.strictObject({ paths: publicTrafficQuerySchema }),
 ])
@@ -23,7 +28,9 @@ export async function POST(request: Request) {
     const result =
       'paths' in query.data
         ? await readPublicTraffic(query.data.paths)
-        : await readListTraffic(query.data)
+        : 'wikis' in query.data
+          ? await readPublicWikiBatch(query.data.wikis)
+          : await readListTraffic(query.data)
     return Response.json(result, {
       headers: { 'cache-control': 'private, no-store', vary: 'Cookie' },
     })

@@ -76,6 +76,9 @@ it('filters paths and mixed Wiki groups per session even on repeated requests', 
   const paths = rows.map((row) => row.name)
   for (const signedIn of [false, true, false]) {
     session.signedIn = signedIn
+    const batch = await query({ wikis: [wiki.wiki, wikiTrafficKey('unknown')] })
+    expect(Object.keys(batch[wiki.wiki].entries)).toEqual([chapter.id])
+    expect(batch[wikiTrafficKey('unknown')].total.pageviews).toBe(0)
     const result = await query(wiki)
     expect(result.total.pageviews).toBe(signedIn ? 30 : 10)
     expect(Object.keys(result.entries)).toEqual(signedIn ? [chapter.id, hidden.id] : [chapter.id])

@@ -361,6 +361,13 @@ describe('control-state SQLite engine', () => {
       new Date('2026-08-24T12:01:03.000Z'),
     )
     expect(renewed.leaseExpiresAt).toBe('2026-08-24T12:02:03.000Z')
+    expect(
+      reconcileInfrastructureOperations(
+        path,
+        new Date('2026-08-24T12:02:04.000Z'),
+        'daily-protection',
+      ),
+    ).toBe(0)
     expect(reconcileInfrastructureOperations(path, new Date('2026-08-24T12:02:04.000Z'))).toBe(1)
     expect(getInfrastructureOperation(path, running.id)).toMatchObject({
       phase: 'reconcile-required',
@@ -486,6 +493,40 @@ describe('control-state SQLite engine', () => {
     expect(() => assertAuditAppendOnly(path)).toThrow('append-only')
     initializeControlState(path, 'test')
     expect(listControlAuditEvents(path, operation.id)).toEqual(events)
+  })
+
+  it('reconciles only expired daily leases after a worker restarted early', () => {
+    const path = statePath()
+    initializeControlState(path, 'production')
+    const now = new Date()
+    const job = createInfrastructureOperation(
+      path,
+      {
+        operationType: 'recovery',
+        reason: 'interrupted daily protection',
+        target: {
+          action: 'daily-protection',
+          databaseBackupType: 'diff',
+          date: '2026-12-27',
+          environment: 'production',
+        },
+      },
+      actor,
+      'daily-protection:interrupted',
+      now,
+    ).operation
+    const claimed = claimNextInfrastructureOperation(path, 'deploy-agent:recovery', 30, now)
+    if (!claimed) throw new Error('Missing claim')
+    const lease = { leaseOwner: 'deploy-agent:recovery', fencingToken: claimed.fencingToken }
+    startInfrastructureOperation(path, job.id, lease, now)
+    expect(reconcileInfrastructureOperations(path, now, 'daily-protection')).toBe(0)
+    const later = new Date(now.getTime() + 31000)
+    expect(reconcileInfrastructureOperations(path, later, 'daily-protection')).toBe(1)
+    expect(reconcileInfrastructureOperations(path, later, 'daily-protection')).toBe(0)
+    expect(getInfrastructureOperation(path, job.id)?.status).toBe('needs-attention')
+    expect(() => heartbeatInfrastructureOperation(path, job.id, lease, 30, later)).toThrow(
+      ControlStateLeaseError,
+    )
   })
 
   it('yields running daily protection without discarding completed checkpoints', () => {

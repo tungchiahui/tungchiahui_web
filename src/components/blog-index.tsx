@@ -70,6 +70,14 @@ export async function BlogIndex({
         <div>
           <div className="blog-journal-heading">
             <h1>{t('blogTitle')}</h1>
+            <a
+              className="text-sm text-primary hover:underline"
+              href={'/rss.xml?locale=' + context.locale}
+              aria-label={t('rss')}
+              title={t('rss')}
+            >
+              RSS
+            </a>
             <span className="blog-journal-count">
               <strong>{total}</strong> {t('blogIndex.entries')}
             </span>

@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { MarkdownHeading } from '@/web/markdown'
 import { ContentLink } from './content-link'
-import { installCode } from './markdown/controls'
+import { copyReaderText, installCode } from './markdown/controls'
 import { installTabs } from './markdown/tabs'
 import { ReaderNavigationPanel } from './reader-navigation-panel'
 import { type ReadingDocument, useReadingBookmark } from './reading-tools'
@@ -25,6 +25,8 @@ type ReaderLabels = Readonly<{
   close: string
   codeCopied: string
   copyCode: string
+  copySection?: string
+  copyError?: string
   documentNavigation: string
   jumpChapter?: string
   noChapter?: string
@@ -176,6 +178,40 @@ export function ArticleReader({
           if (!signal.aborted)
             for (const { toolbar, labels } of diagrams) toolbar.append(labels.failed)
         })
+    const timers = new Map<HTMLButtonElement, number>()
+    cleanup.push(() => {
+      for (const id of timers.values()) window.clearTimeout(id)
+    })
+    async function showCopy(button: HTMLButtonElement, text: string, initial: string) {
+      const ok = await copyReaderText(text)
+      if (!button.isConnected) return
+      window.clearTimeout(timers.get(button))
+      button.textContent = ok ? labels.codeCopied : (labels.copyError ?? initial)
+      timers.set(
+        button,
+        window.setTimeout(() => {
+          button.textContent = initial
+        }, 2000),
+      )
+    }
+    if (labels.copySection && reading) {
+      const initial = labels.copySection
+      for (const heading of content.querySelectorAll<HTMLElement>('[data-heading-anchor][id]')) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'reader-copy-section'
+        button.title = initial
+        button.setAttribute('aria-label', initial)
+        button.setAttribute('aria-live', 'polite')
+        button.addEventListener('click', () => {
+          const url = new URL(window.location.pathname, window.location.origin)
+          url.hash = encodeURIComponent(heading.id)
+          void showCopy(button, url.href, '')
+        })
+        heading.append(button)
+        cleanup.push(() => button.remove())
+      }
+    }
     for (const candidate of content.querySelectorAll('img')) {
       const source = candidate.getAttribute('src')
       if (!source) continue
@@ -224,7 +260,16 @@ export function ArticleReader({
     return () => {
       for (const dispose of cleanup) dispose()
     }
-  }, [html, labels.codeCopied, labels.copyCode, labels.extensions, router])
+  }, [
+    html,
+    labels.codeCopied,
+    labels.copyCode,
+    labels.copySection,
+    labels.extensions,
+    labels.copyError,
+    reading,
+    router,
+  ])
 
   useEffect(() => {
     if (!drawer) return

@@ -1,17 +1,11 @@
 import { techFootprintPayloadSchema } from '../control-plane/contracts'
-import { localizeContentText } from '../i18n/content'
-import type { AppLocale } from '../i18n/locales'
+
 import type { TechPayload } from './contracts'
 
 export type Stage = TechPayload['roadmap']['stages'][number]
 export type Task = Stage['tasks'][number]
 export type Subtask = Task['subtasks'][number]
 export type LocalizedText = { zhCN: string; en?: string | undefined }
-
-export function localizeRoadmapText(value: LocalizedText, locale: AppLocale) {
-  if (locale === 'en-us') return value.en?.trim() || value.zhCN
-  return localizeContentText(value.zhCN, locale)
-}
 
 function reindex<T extends { position: number }>(items: T[]) {
   items.forEach((item, index) => {

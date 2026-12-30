@@ -15,7 +15,7 @@ export const publicContentCachePolicy = Object.freeze({
 export const publicSearchCachePolicy = Object.freeze({
   edgeAndOpenResty: 'no-store',
   invalidation: 'exact-locale-tag-after-transactional-search-projection-refresh',
-  key: 'normalized query, locale, result limit',
+  key: 'visibility revision, normalized popular query, locale, content type, first-page limit',
   owner: 'Next.js web application',
   ttl: null,
 })

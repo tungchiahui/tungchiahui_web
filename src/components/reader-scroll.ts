@@ -1,3 +1,18 @@
+import { technicalTerm } from '../search/terms'
+export function resolveSection(
+  id: string | undefined,
+  headings: readonly { id: string; text: string }[],
+) {
+  if (!id?.startsWith('find:')) return id
+  const term = id.slice(5).trim()
+  if (!term || term.length > 200) return undefined
+  const pattern = technicalTerm(term)
+  const matcher = pattern ? new RegExp(pattern, 'iu') : null
+  const matches = headings.filter(({ text }) =>
+    matcher ? matcher.test(text) : text.toLowerCase().includes(term.toLowerCase()),
+  )
+  return matches.length === 1 ? matches[0]?.id : undefined
+}
 export type ScrollAnimation = Readonly<{
   from: number
   to: number

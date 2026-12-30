@@ -1,4 +1,5 @@
 import { Client } from 'pg'
+import { z } from 'zod'
 
 import { RecordingContentHooks } from '../../src/content/hooks'
 import { ApplicationJobRepository } from '../../src/control-plane/application-jobs'
@@ -37,6 +38,17 @@ export async function verifyPhase10Search(connectionString: string, siteBaseUrl:
   const client = new Client({ connectionString })
   await client.connect()
   try {
+    const cacheGeneration = async () =>
+      z
+        .string()
+        .parse(
+          (
+            await client.query(
+              'SELECT revision::text FROM app.content_visibility_revision WHERE singleton',
+            )
+          ).rows[0]?.revision,
+        )
+    const retainedGeneration = await cacheGeneration()
     const created = await creator.createJob(
       { jobType: 'search_reindex', payload: { locales: ['zh-cn', 'zh-hk', 'zh-tw', 'en-us'] } },
       actor,
@@ -52,6 +64,8 @@ export async function verifyPhase10Search(connectionString: string, siteBaseUrl:
       throw new Error(`Concurrent search claim was not exclusive: ${JSON.stringify(concurrent)}`)
     }
 
+    if ((await cacheGeneration()) === retainedGeneration)
+      throw new Error('Retained slot could reuse stale cache after projection commit')
     const counts = await client.query<{ active: string; indexed: string }>(
       `SELECT
          (SELECT count(*) * 4 FROM app.documents WHERE NOT is_deleted)::text AS active,

@@ -1,16 +1,8 @@
 import { resolve6 } from 'node:dns/promises'
 import { readFileSync, statfsSync } from 'node:fs'
-import {
-  createServer,
-  request as httpRequest,
-  type IncomingMessage,
-  type ServerResponse,
-} from 'node:http'
-import { request as httpsRequest } from 'node:https'
+import { createServer, type ServerResponse } from 'node:http'
 import { connect } from 'node:net'
-
 import { z } from 'zod'
-
 import {
   AlertLifecycle,
   type AlertSignal,
@@ -21,6 +13,7 @@ import {
   backupReplicaPolicySchema,
   hasVerifiedBackupReplicas,
 } from '../../src/recovery/replica-policy'
+import { requestProbe as probe } from './probe'
 
 const httpsOrInternalGatewayUrl = z.url().superRefine((value, context) => {
   const url = new URL(value)
@@ -95,45 +88,9 @@ const configuration = z
 
 type Probe = Readonly<{ durationMs: number; ok: boolean; status: number | null }>
 
-function requestProbe(url: string, servername?: string): Promise<Probe> {
-  const startedAt = performance.now()
-  const parsed = new URL(url)
-  return new Promise((resolveProbe) => {
-    const handleResponse = (response: IncomingMessage) => {
-      response.resume()
-      response.once('end', () =>
-        resolveProbe({
-          durationMs: performance.now() - startedAt,
-          ok: (response.statusCode ?? 500) >= 200 && (response.statusCode ?? 500) < 400,
-          status: response.statusCode ?? null,
-        }),
-      )
-    }
-    const commonOptions = {
-      headers: { host: servername ?? parsed.hostname, 'user-agent': 'tungchiahui-readiness/1' },
-      method: 'GET',
-      timeout: 5_000,
-    }
-    const request =
-      parsed.protocol === 'https:'
-        ? httpsRequest(
-            parsed,
-            {
-              ...commonOptions,
-              ...(configuration.OBSERVABILITY_TLS_CA_PATH === undefined
-                ? {}
-                : { ca: readFileSync(configuration.OBSERVABILITY_TLS_CA_PATH) }),
-              servername: servername ?? parsed.hostname,
-            },
-            handleResponse,
-          )
-        : httpRequest(parsed, commonOptions, handleResponse)
-    request.once('error', () =>
-      resolveProbe({ durationMs: performance.now() - startedAt, ok: false, status: null }),
-    )
-    request.once('timeout', () => request.destroy(new Error('probe timed out')))
-    request.end()
-  })
+function requestProbe(url: string, servername?: string, timeout = 5000) {
+  const path = configuration.OBSERVABILITY_TLS_CA_PATH
+  return probe(url, servername, path === undefined ? undefined : readFileSync(path), timeout)
 }
 
 async function jsonProbe(url: string) {
@@ -242,27 +199,71 @@ async function deliverAlert(name: string, state: 'firing' | 'resolved') {
   if (!response.ok) throw new Error(`Alert webhook returned HTTP ${String(response.status)}`)
 }
 
+let nextDiagnosticAt = 0
 async function collect() {
-  const [publicPath, originPath, control, worker, deployAgent, webReady, pgbouncer, ipv6Addresses] =
-    await Promise.all([
-      requestProbe(
-        configuration.OBSERVABILITY_PUBLIC_URL,
-        configuration.OBSERVABILITY_PUBLIC_SERVER_NAME,
-      ),
-      requestProbe(
-        configuration.OBSERVABILITY_ORIGIN_URL,
-        configuration.OBSERVABILITY_ORIGIN_SERVER_NAME,
-      ),
-      jsonProbe(configuration.OBSERVABILITY_CONTROL_URL),
-      jsonProbe(configuration.OBSERVABILITY_WORKER_URL),
-      jsonProbe(configuration.OBSERVABILITY_DEPLOY_AGENT_URL),
-      jsonProbe(configuration.OBSERVABILITY_WEB_URL),
-      tcpProbe(
-        configuration.OBSERVABILITY_PGBOUNCER_HOST,
-        configuration.OBSERVABILITY_PGBOUNCER_PORT,
-      ),
-      resolve6(configuration.OBSERVABILITY_ORIGIN_HOSTNAME).catch(() => []),
-    ])
+  const [
+    publicReady,
+    publicPath,
+    originPath,
+    control,
+    worker,
+    deployAgent,
+    webReady,
+    pgbouncer,
+    ipv6Addresses,
+  ] = await Promise.all([
+    requestProbe(
+      new URL('/api/ready', configuration.OBSERVABILITY_PUBLIC_URL).href,
+      configuration.OBSERVABILITY_PUBLIC_SERVER_NAME,
+    ),
+    requestProbe(
+      configuration.OBSERVABILITY_PUBLIC_URL,
+      configuration.OBSERVABILITY_PUBLIC_SERVER_NAME,
+    ),
+    requestProbe(
+      configuration.OBSERVABILITY_ORIGIN_URL,
+      configuration.OBSERVABILITY_ORIGIN_SERVER_NAME,
+    ),
+    jsonProbe(configuration.OBSERVABILITY_CONTROL_URL),
+    jsonProbe(configuration.OBSERVABILITY_WORKER_URL),
+    jsonProbe(configuration.OBSERVABILITY_DEPLOY_AGENT_URL),
+    jsonProbe(configuration.OBSERVABILITY_WEB_URL),
+    tcpProbe(
+      configuration.OBSERVABILITY_PGBOUNCER_HOST,
+      configuration.OBSERVABILITY_PGBOUNCER_PORT,
+    ),
+    resolve6(configuration.OBSERVABILITY_ORIGIN_HOSTNAME).catch(() => []),
+  ])
+  // Preserve the fast signal. On timeout allow one separate sample to see a delayed edge status.
+  if (publicReady.timeout && performance.now() >= nextDiagnosticAt) {
+    nextDiagnosticAt = performance.now() + 300000
+    void requestProbe(
+      new URL('/api/ready', configuration.OBSERVABILITY_PUBLIC_URL).href,
+      configuration.OBSERVABILITY_PUBLIC_SERVER_NAME,
+      15000,
+    )
+      .then((sample) =>
+        emitTelemetry({
+          component: 'observability-agent',
+          event: 'edge_ready_diagnostic',
+          level: sample.ok ? 'info' : 'warn',
+          attributes: {
+            status: sample.status,
+            phase: sample.phase,
+            trace: sample.trace,
+            timeout: sample.timeout,
+            duration_ms: Math.round(sample.durationMs),
+          },
+        }),
+      )
+      .catch(() =>
+        emitTelemetry({
+          component: 'observability-agent',
+          event: 'edge_diagnostic_failed',
+          level: 'warn',
+        }),
+      )
+  }
   const asset = await requestProbe(
     new URL(
       configuration.OBSERVABILITY_PUBLIC_ASSET_PATH,
@@ -286,19 +287,19 @@ async function collect() {
     !hasVerifiedBackupReplicas(infrastructure.backup, configuration.BACKUP_REPLICA_POLICY) ||
     !infrastructure.backup.walArchivePresent ||
     restoreDrillAgeSeconds > configuration.OBSERVABILITY_RESTORE_DRILL_MAX_AGE_SECONDS
-  const currentProbeHas5xx = [publicPath.status, originPath.status].some(
+  const currentProbeHas5xx = [publicReady.status, publicPath.status, originPath.status].some(
     (status) => status !== null && status >= 500,
   )
   consecutive5xx = currentProbeHas5xx ? consecutive5xx + 1 : 0
   const signals: AlertSignal[] = [
     {
-      active: !publicPath.ok || !originPath.ok || !webReady.ok,
+      active: !publicReady.ok || !publicPath.ok || !originPath.ok || !webReady.ok,
       details: {},
       name: 'WebAvailabilityFailed',
     },
     {
       active:
-        Math.max(publicPath.durationMs, originPath.durationMs) >
+        Math.max(publicReady.durationMs, publicPath.durationMs, originPath.durationMs) >
         configuration.OBSERVABILITY_LATENCY_WARNING_MS,
       details: {},
       name: 'WebLatencyHigh',
@@ -370,7 +371,17 @@ async function collect() {
     diskUsedPercent: Number(diskPercent.toFixed(2)),
     firingAlerts,
     originIpv6AddressCount: ipv6Addresses.length,
-    probes: { asset, control, deployAgent, originPath, pgbouncer, publicPath, webReady, worker },
+    probes: {
+      publicReady,
+      asset,
+      control,
+      deployAgent,
+      originPath,
+      pgbouncer,
+      publicPath,
+      webReady,
+      worker,
+    },
     restoreDrillAgeSeconds: Math.max(0, restoreDrillAgeSeconds),
   })
   lastSuccessAt = new Date().toISOString()
@@ -378,6 +389,18 @@ async function collect() {
     attributes: {
       disk_used_percent: Number(diskPercent.toFixed(2)),
       firing_alerts: firingAlerts,
+      public_ready_status: publicReady.status,
+      public_ready_timeout: publicReady.timeout,
+      public_timeout: publicPath.timeout,
+      origin_timeout: originPath.timeout,
+      public_ready_phase: publicReady.phase,
+      public_ready_trace: publicReady.trace,
+      public_ready_ms: Math.round(publicReady.durationMs),
+      public_status: publicPath.status,
+      public_phase: publicPath.phase,
+      public_trace: publicPath.trace,
+      origin_status: originPath.status,
+      origin_phase: originPath.phase,
       origin_duration_ms: Number(originPath.durationMs.toFixed(2)),
       public_duration_ms: Number(publicPath.durationMs.toFixed(2)),
     },

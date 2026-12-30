@@ -2,6 +2,7 @@
 
 import {
   ChevronDown,
+  Disc3,
   ExternalLink,
   ListMusic,
   Music2,
@@ -22,7 +23,10 @@ export function GlobalMusicPlayer() {
   const pathname = usePathname()
   const t = useTranslations('Web.music')
   const player = useMusicPlayer()
-  const [collapsed, setCollapsed] = useState(false)
+  const [compact, setCompact] = useState(false)
+  const [collapsed, setCollapsed] = useState(true)
+  const musicPage = /^\/(?:(?:zh-cn|zh-hk|zh-tw|en-us)\/)?music\/?$/u.test(pathname)
+  const { activate } = player
   const [hydrated, setHydrated] = useState(false)
   const [playlistOpen, setPlaylistOpen] = useState(false)
   const [lyricMotion, setLyricMotion] = useState({ distance: 0, duration: 6 })
@@ -33,12 +37,28 @@ export function GlobalMusicPlayer() {
   const floatingLyrics = player.lyrics.slice(lyricStart, lyricStart + 4)
 
   useEffect(() => {
-    setCollapsed(localStorage.getItem(hiddenStorageKey) === 'true')
+    const media = window.matchMedia('(max-width: 40rem)')
+    const update = () => {
+      setCompact(media.matches)
+      setCollapsed(
+        media.matches ||
+          /\/(blog|wiki)\/./u.test(pathname) ||
+          localStorage.getItem(hiddenStorageKey) === 'true',
+      )
+      setPlaylistOpen(false)
+    }
+    update()
     setHydrated(true)
-  }, [])
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [pathname])
 
   useEffect(() => {
-    if (!collapsed) return
+    if (musicPage) activate()
+  }, [musicPage, activate])
+
+  useEffect(() => {
+    if (!collapsed || compact || !player.activated) return
     const measure = () => {
       const container = miniLyricContainer.current
       const text = miniLyricText.current
@@ -56,11 +76,13 @@ export function GlobalMusicPlayer() {
       observer.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [collapsed])
+  }, [collapsed, compact, player.activated])
 
   function setHidden(next: boolean) {
     setCollapsed(next)
-    localStorage.setItem(hiddenStorageKey, String(next))
+    if (!next) activate()
+    else setPlaylistOpen(false)
+    if (!compact) localStorage.setItem(hiddenStorageKey, String(next))
   }
 
   if (
@@ -70,6 +92,25 @@ export function GlobalMusicPlayer() {
     )
   )
     return null
+
+  if (!player.activated || (compact && collapsed)) {
+    return (
+      <button
+        type="button"
+        className="music-disc"
+        aria-label={t('expand')}
+        title={t('expand')}
+        data-testid="music-disc"
+        onClick={() => setHidden(false)}
+      >
+        <Disc3
+          aria-hidden
+          size={26}
+          className={player.isPlaying ? 'motion-safe:animate-spin' : ''}
+        />
+      </button>
+    )
+  }
 
   if (collapsed) {
     return (
@@ -128,10 +169,11 @@ export function GlobalMusicPlayer() {
         <Cover cover={player.currentSong?.cover} title={player.currentSong?.title} />
         <div className="min-w-0 flex-1">
           <strong className="block truncate text-sm">
-            {player.currentSong?.title || (player.error ? player.error : t('playerTitle'))}
+            {player.currentSong?.title || t('playerTitle')}
           </strong>
           <span className="block truncate text-xs text-muted-foreground">
-            {player.currentSong?.artist || (player.isReady ? t('ready') : t('loading'))}
+            {player.currentSong?.artist ||
+              (player.error ? '' : player.isReady ? t('ready') : t('loading'))}
           </span>
         </div>
         <Link aria-label={t('openPage')} className="music-round-button" href={player.musicPath}>
@@ -155,6 +197,15 @@ export function GlobalMusicPlayer() {
           <ChevronDown size={17} />
         </button>
       </div>
+      {player.error && !player.isReady ? (
+        <button
+          type="button"
+          className="mt-2 text-sm text-primary"
+          onClick={() => window.dispatchEvent(new Event('music-library-change'))}
+        >
+          {player.error}
+        </button>
+      ) : null}
       <div className="mt-3 flex items-center gap-2">
         <PlayerButton label={t('previous')} onClick={() => player.skip(-1)}>
           <SkipBack size={17} />

@@ -71,6 +71,29 @@ export function preview(wrapper: HTMLElement, labels: Labels, signal: AbortSigna
   return { dialog, control }
 }
 
+export async function copyReaderText(text: string, parent: HTMLElement = document.body) {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    const textarea = document.createElement('textarea')
+    const focused = document.activeElement
+    try {
+      textarea.value = text
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      parent.append(textarea)
+      textarea.select()
+      return document.execCommand('copy') === true
+    } catch {
+      return false
+    } finally {
+      textarea.remove()
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
+    }
+  }
+}
+
 export function installCode(
   pre: HTMLPreElement,
   labels: Labels | undefined,
@@ -97,22 +120,7 @@ export function installCode(
   const copy = button(
     copyLabel,
     async () => {
-      let ok = false
-      try {
-        await navigator.clipboard.writeText(source)
-        ok = true
-      } catch {
-        const area = document.createElement('textarea')
-        area.value = source
-        area.style.cssText = 'position:fixed;opacity:0;pointer-events:none'
-        wrapper.append(area)
-        area.select()
-        try {
-          ok = document.execCommand('copy')
-        } finally {
-          area.remove()
-        }
-      }
+      const ok = await copyReaderText(source, wrapper)
       if (signal.aborted) return
       copy.textContent = ok ? copied : (labels?.copyFailed ?? copyLabel)
       clearTimeout(timer)

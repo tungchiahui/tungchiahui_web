@@ -38,7 +38,7 @@ export function classifyReleaseImpact(paths: readonly string[]): QualityMode {
       'tests/unit/reader-navigation-lifecycle.test.tsx',
       'tests/unit/reader-scroll.test.ts',
     ].includes(path) ||
-    /^messages\/(?:zh-CN|zh-HK|zh-TW|en-US)\.json$/u.test(path) ||
+    /^messages\/(?:zh-cn|zh-hk|zh-tw|en-us)\.json$/u.test(path) ||
     /^src\/components\/ui\/[a-z0-9-]+\.tsx$/u.test(path) ||
     (path.startsWith('src/components/') &&
       publicComponents.has(path.slice('src/components/'.length)))

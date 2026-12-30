@@ -40,3 +40,12 @@ export const listTrafficResponseSchema = z.strictObject({
   entries: z.record(z.uuid(), countsSchema),
 })
 export type ListTrafficResponse = z.infer<typeof listTrafficResponseSchema>
+
+// Batches are strictly public. A session-scoped request retains the single-group contract.
+export const wikiBatchSchema = z.strictObject({
+  wikis: z
+    .array(z.string().regex(/^[a-f0-9]{64}$/u))
+    .min(1)
+    .max(12)
+    .refine((keys) => new Set(keys).size === keys.length),
+})

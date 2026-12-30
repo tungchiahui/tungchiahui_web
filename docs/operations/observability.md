@@ -165,3 +165,20 @@ OpenResty JSON Access Log 不记录 Query String、Client IP、Authorization、C
 ## ADR 0028 翻译观察
 
 付费本地任务通过 `./site translate status --content-root ...` 观察预算、已完成/失败块、未知请求预占和停止原因。生产不再创建付费 Translation Job；`git_memory_content_sync` 记录下载文件、变化 Shard/Entry、英文物化文档及静态验证错误，Content Sync Job 明确区分中文提交成功与记忆验证失败。不得记录 Key、原始 Provider Error Body 或 Prompt。
+
+## 边缘超时定位
+
+保留原公网、源站和内部探测，在同轮追加公网 /api/ready，对齐默认源站和内部 readiness。
+五秒总期限内记录 DNS、连接、TLS、等待响应头、响应体或完成阶段，超时和 HTTP 错误分开统计。
+公网 ready 超时后，最多每五分钟在后台独立采样一次，期限十五秒。
+edge_ready_diagnostic 中的状态和追踪编号属于第二次请求。该样本不延迟告警，也不能代替首次失败。
+仅记录格式受限的 eo-log-uuid，不记录 URL、IP、Cookie 或查询词。
+
+出现 522 时先用 UTC 时间、追踪编号在 EdgeOne 查回源节点、地址族、连接和 TLS 耗时，
+再核对外层入口与 V2 的连接、响应头、总耗时及上游状态。确认日志覆盖后，若外层无请求，
+检查 DDNS、双栈可达性和家庭网络。若已到达内层，再查 Web 事件循环、数据库等待或存储。
+按路径与缓存命中分组统计一周的失败率、P95 与 P99，对照备份、内容同步及蓝绿切换时间。
+单个节点的探测不可替代跨地区统计。
+
+生产 Web 每五分钟在 readiness 请求中异步抽样缓存文件系统余量和已用 inode。
+web_cache_capacity 剩余空间低于 15% 时记录警告。采样失败不会影响请求结果。

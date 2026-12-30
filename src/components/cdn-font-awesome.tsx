@@ -1,5 +1,6 @@
 'use client'
 
+import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
 
 const primaryOrigin = 'https://cdn.tungchiahui.cn'
@@ -9,21 +10,23 @@ const stylesheetPath = '/libs/font-awesome/7.1.0/fontawesome.min.css'
 const retryDelays = [240, 480] as const
 
 export function CdnFontAwesome() {
+  const pathname = usePathname()
   useEffect(() => {
-    let task: number | undefined
-    const load = () => {
-      task = window.setTimeout(() => {
+    if (!pathname || document.querySelector('script[data-site-font-awesome]')) return
+    const icons = document.querySelectorAll('.site-footer-connect i')
+    if (!icons.length) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        observer.disconnect()
         loadStylesheet()
         loadScript()
-      }, 0)
-    }
-    if (document.readyState === 'complete') load()
-    else window.addEventListener('load', load, { once: true })
-    return () => {
-      window.removeEventListener('load', load)
-      if (task !== undefined) window.clearTimeout(task)
-    }
-  }, [])
+      },
+      { rootMargin: '120px' },
+    )
+    for (const icon of icons) observer.observe(icon)
+    return () => observer.disconnect()
+  }, [pathname])
 
   return null
 }
@@ -63,7 +66,7 @@ function attachFallback(
       )
       return
     }
-    setUrl(`${fallbackOrigin}${path}`)
+    if (attempt++ === retryDelays.length) setUrl(`${fallbackOrigin}${path}`)
   })
   setUrl(`${primaryOrigin}${path}`)
 }

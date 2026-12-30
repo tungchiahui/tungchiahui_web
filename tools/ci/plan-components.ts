@@ -76,7 +76,18 @@ async function main() {
     Object.entries(result).map(([key, value]) => `${kind}_${key}=${String(value)}`),
   )
   appendFileSync(output, [`reuse_components=${reuse}`, ...lines, ''].join('\n'))
-  console.log(JSON.stringify({ event: 'component_plan', reuse }))
+  console.log(
+    JSON.stringify({
+      event: 'component_plan',
+      reuse,
+      components: components.map(([kind, image]) => ({
+        kind,
+        exists: image.exists,
+        sourceChanged:
+          installedSources[kind] === undefined ? null : installedSources[kind] !== image.source_sha,
+      })),
+    }),
+  )
 }
 
 if (process.argv[1]?.endsWith('/plan-components.ts'))

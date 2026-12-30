@@ -231,7 +231,11 @@ test('More copy failure, stats retry and music empty state use the selected loca
           },
     ),
   )
+  const unavailable = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/stats' && response.status() === 503,
+  )
   await page.goto('/en-us/stats', { waitUntil: 'domcontentloaded' })
+  await unavailable
   await expect(page.getByRole('status')).toContainText(copy.stats.unavailable)
   failed = false
   await page.getByRole('button', { name: copy.stats.refresh, exact: true }).click()

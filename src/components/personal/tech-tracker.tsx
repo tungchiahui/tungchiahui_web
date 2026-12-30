@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useLocale, useTranslations } from 'next-intl'
 import { useState } from 'react'
 import { z } from 'zod'
@@ -12,14 +13,24 @@ import {
   techFootprintPayloadSchema,
   updateTechRecord,
 } from '@/personal/contracts'
-import { activeSubtasks, averageProgress, localizeRoadmapText } from '@/personal/roadmap-domain'
-import { RoadmapEditor } from './roadmap-editor'
+import { activeSubtasks, averageProgress } from '@/personal/roadmap-domain'
+
 import { fieldClass, panelClass, TrackerToolbar } from './tracker-toolbar'
 import { useOwnerDataset } from './use-owner-dataset'
 
+const RoadmapEditor = dynamic(() =>
+  import('./roadmap-editor').then((module) => module.RoadmapEditor),
+)
+
 const statusSchema = z.enum(['todo', 'doing', 'done'])
 
-export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload> }) {
+export function TechTracker({
+  initial,
+  translate,
+}: {
+  initial: DatasetSnapshot<TechPayload>
+  translate?: typeof import('@/personal/roadmap-language').localizeRoadmapText
+}) {
   const t = useTranslations('Tech')
   const edit = useTranslations('TechEdit')
   const copy = useTranslations('Roadmap')
@@ -36,7 +47,7 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
   const completed = subtasks.filter((item) => records[item.id]?.progress === 100).length
   const progress = averageProgress(store.payload, subtasks)
   const localize = (value: { zhCN: string; en?: string | undefined }) =>
-    localizeRoadmapText(value, locale)
+    translate ? translate(value, locale) : (locale === 'en-us' && value.en?.trim()) || value.zhCN
   const setRecord = (key: string, patch: Parameters<typeof updateTechRecord>[1]) =>
     store.change({
       ...store.payload,
@@ -90,7 +101,7 @@ export function TechTracker({ initial }: { initial: DatasetSnapshot<TechPayload>
         </Button>
       )}
       {editing && store.authenticated ? (
-        <RoadmapEditor payload={store.payload} onCommit={store.change} />
+        <RoadmapEditor title={localize} payload={store.payload} onCommit={store.change} />
       ) : (
         <>
           <section className="mb-8 grid gap-4 md:grid-cols-3" aria-label={t('tracks')}>

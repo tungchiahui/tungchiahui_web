@@ -49,6 +49,7 @@ function isTransientFetchFailure(error: unknown) {
   )
 }
 
+class EdgeReadTimeout extends TransientControlRequestError {}
 async function fetchControlBoundary(
   url: URL,
   request: RequestInit,
@@ -56,6 +57,14 @@ async function fetchControlBoundary(
 ) {
   try {
     const response = await fetch(url, request)
+    if (
+      response.status === 522 &&
+      boundary !== 'GitHub OIDC token' &&
+      (request.method ?? 'GET') === 'GET'
+    ) {
+      await response.body?.cancel()
+      throw new EdgeReadTimeout(`${boundary} returned HTTP 522`)
+    }
     if (retryableHttpStatuses.has(response.status)) {
       await response.body?.cancel()
       throw new TransientControlRequestError(`${boundary} returned HTTP ${response.status}`)
@@ -82,6 +91,7 @@ async function boundedRetry<T>(
       if (
         !retryAllowed ||
         !(error instanceof TransientControlRequestError) ||
+        (error instanceof EdgeReadTimeout && attempt >= 2) ||
         attempt === maximumRequestAttempts
       ) {
         if (error instanceof TransientControlRequestError) {
@@ -92,7 +102,13 @@ async function boundedRetry<T>(
         }
         throw error
       }
-      await new Promise((resolveDelay) => setTimeout(resolveDelay, attempt * 1_000))
+      await new Promise((resolveDelay) =>
+        setTimeout(
+          resolveDelay,
+          attempt * 1_000 +
+            (error instanceof EdgeReadTimeout ? Math.floor(Math.random() * 400) : 0),
+        ),
+      )
     }
   }
   throw new Error(`${description} exhausted its retry policy`)

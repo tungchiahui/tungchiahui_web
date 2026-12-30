@@ -6,9 +6,9 @@ import { z } from 'zod'
 import { isProjectPreview } from '@/projects/contracts'
 import { listCachedDocuments } from '@/server/cached-content'
 import { listPrivateArticles } from '@/server/private-articles'
-import { trafficPaths } from '@/web/content-compatibility'
+import { trafficPaths, wikiDocumentKey } from '@/web/content-compatibility'
 import { parsePublicRoute } from '@/web/routes'
-import { aggregateListTraffic, publicListMembers } from './list-traffic'
+import { aggregateListTraffic, publicListMembers, wikiTrafficKey } from './list-traffic'
 import { readMetricPages } from './metric-pages'
 import { type PublicOverview, publicMetricRowSchema, publicOverviewSchema } from './public-overview'
 import type { ListTrafficQuery } from './public-traffic'
@@ -226,4 +226,13 @@ export async function readPublicTraffic(pathInputs: unknown) {
     status: 'available',
     visits,
   })
+}
+
+export async function readPublicWikiBatch(keys: readonly string[]) {
+  const groups = Map.groupBy(await readableDocuments('wiki', false), wikiDocumentKey)
+  const byKey = new Map(Array.from(groups, ([key, docs]) => [wikiTrafficKey(key), docs]))
+  const rows = keys.some((key) => byKey.has(key)) ? await readMetricRows() : []
+  return Object.fromEntries(
+    keys.map((key) => [key, aggregateListTraffic(byKey.get(key) ?? [], rows)]),
+  )
 }

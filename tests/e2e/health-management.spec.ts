@@ -647,7 +647,11 @@ test('Owner dashboard charts support four locales, keyboard, mobile touch and da
     ).toBe(true)
     await page.keyboard.press('Escape')
   }
+  const snapshotReady = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === '/api/ops/health/snapshot' && response.ok(),
+  )
   await page.goto('/weight-loss')
+  await snapshotReady
   await expect(page.locator('#health-trend svg')).toBeVisible()
   await page.setViewportSize({ width: 390, height: 2000 })
   const overview = page.getByRole('region', { name: '身体指标', exact: true })

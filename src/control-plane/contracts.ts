@@ -103,6 +103,7 @@ const infrastructureTargetSchemas = {
     z
       .object({
         action: z.literal('retention-cleanup'),
+        dockerOnly: z.literal(true).optional(),
         environment: environmentSchema,
         evaluatedAt: z.iso.datetime({ offset: true }),
         mode: z.literal('plan'),
@@ -111,6 +112,7 @@ const infrastructureTargetSchemas = {
     z
       .object({
         action: z.literal('retention-cleanup'),
+        dockerOnly: z.literal(true).optional(),
         confirmation: z.literal('RETENTION-CLEANUP-PRODUCTION'),
         environment: z.literal('production'),
         evaluatedAt: z.iso.datetime({ offset: true }),

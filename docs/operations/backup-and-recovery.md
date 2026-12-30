@@ -289,3 +289,19 @@ R2 代际 Manifest 逐项校验后，经同一 Recovery Engine 在隔离数据�
 Generation 为 `20261113-162904F-76ddc3bc-5648-45b8-8a83-96eba290f107`，Manifest SHA-256 为
 `79edfefa5a5ff342714deaf188c8269f157feffa537586fa825219d1b6d87c4c`，两端均 fresh/valid。
 实际维护、排空时数据摘要、冷副本及资源清理证据见数据库镜像维护方案。
+
+### 仅清理网站 Docker 镜像
+
+`./site cleanup retention --docker-only` 创建审计预览。核对当前、上一版、Pending、
+清单中的镜像引用和空的备份删除列表。明确批准后使用
+`./site cleanup retention --docker-only --execute --confirm RETENTION-CLEANUP-PRODUCTION --reason "<incident>"`。
+执行仍会先生成计划，再按同一时刻和范围复算哈希。此范围不枚举或删除远端备份对象。
+原定时清理的副本策略不变。
+
+Docker 清理仅处理批准仓库中的 Web、Service 和 Recovery。支持 GHCR、香港与广州 TCR
+的固定引用，按 RepoDigests 和 OCI Revision 识别仅用 Digest 拉取的版本，兼容 Docker
+将 Digest 写入 RepoTags 的情况。保护所有容器、最新五个已识别 Web 版本、当前/上一版/
+Pending 和保留 Web 的组件 Digest 与源码版本。未知身份、多仓库别名、冲突引用、数据库
+及连接池镜像不删除。保留的清单不完整时暂停组件清理。先清理 Web 再清理独立组件，
+禁止强制删除。见到 `retention_no_eligible_images` 时对照计划及磁盘监控检查积压。
+回退到旧 Agent 后仅 Digest 引用可能再次被跳过，须继续检查磁盘与清理产出。

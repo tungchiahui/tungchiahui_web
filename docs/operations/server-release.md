@@ -423,3 +423,36 @@ TCR_PULL_PASSWORD=anonymous
 [数据库镜像维护](postgres-image-maintenance.md#受审计入口与生产授权清单)切换。
 暂停 TCR 可以在服务器显式设置空的 `TUNGCHIAHUI_TCR_REGISTRY=`，
 并在 GitHub 将 `TCR_SYNC_ENABLED` 设为 `false`。
+
+## 并行验证
+
+verify/ 下的分支运行独立只读验证工作流，不触发制品发布。基础设施与恢复测试分别在全新 runner
+构建自己的隔离测试镜像，均通过后完整门禁才放行。每日同样执行这两项。主发布保持既有分级策略，
+语言目录按真实小写路径匹配。component_plan 区分允许复用、来源是否改变与远端镜像存在性。
+记录各阶段耗时，分别核对 GitHub 发布、镜像副本和服务器部署回执。回退需一并还原工作流和门禁策略。
+
+### 回执观察与组件判定
+
+观察客户端区分 http、timeout、network 和 invalid-receipt。记录耗时、HTTP 状态和受限长度的
+数字 eo-log-uuid，保留字符串精度，不输出响应正文。有效回执区分 failed、cancelled 和
+identity-mismatch，继续核对四个组件身份。控制客户端对只读 GET 遇到的 522 最多追加一次
+带随机退避的尝试，写请求不因 522 重试。已失败的操作仍由运维人员审阅。
+
+组件比较只在其他输入完全一致时忽略既有六个无输出验证任务的 steps 与 timeout-minutes
+变动。构建命令、全局设置、未知任务和验证汇总继续影响组件身份。缺失历史或无法解析时
+沿用完整路径判定。保留镜像 Digest 与 OCI Revision 验证。此规则不改变质量门禁或工作流权限。
+
+### 发布磁盘预检与过期任务
+
+首次执行新 Deploy 时，Host Coordinator 在拉取前检查配置、数据目录及生产 Docker Root
+所在文件系统的非保留空间与 inode。剩余空间不足 4 GiB、可用比例不超过 10% 或可用
+inode 不超过 10% 时，以 `disk-preflight` 拒绝并保留原槽位。剩余比例不超过 25% 时
+记录 `host_release_disk_pressure`。已持久化 Checkpoint 的接续和回滚不受新增门槛拦截。
+预检在新 Coordinator 安装后的下一次发布生效。阈值是安全余量，无法预测下载期间的其他写入。
+操作员先按 Runbook 检查容量与清理计划，恢复空间后再审阅失败 Operation 并决定是否重试。
+
+若 Agent 在每日保护租约过期前重启，空闲且启用恢复轮询的 deploy-agent 每分钟按
+SQLite 事务、原租约到期时间及 Fence 对账，仅接续过期的 daily-protection。其他恢复和
+部署仍走各自原有流程。检查原 Operation 的租约过期审计、接续及各组件 Checkpoint。
+上线前在隔离环境验证未到期和 Restore 租约不受影响、过期任务可接续、旧 Fence 被拒绝，
+并执行原有完整 Recovery 演练。生产核对最新有效备份的完成时间与当前副本策略，不手工改库。

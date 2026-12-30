@@ -19,6 +19,7 @@ export const searchQuerySchema = z
 export const searchRequestSchema = z
   .object({
     contentType: contentTypeSchema.optional(),
+    offset: z.number().int().min(0).max(19980).optional(),
     limit: z.number().int().min(1).max(50).default(20),
     locale: localeSchema,
     query: searchQuerySchema,
@@ -48,3 +49,30 @@ export const searchResponseSchema = z
 export type SearchRequest = Readonly<z.infer<typeof searchRequestSchema>>
 export type SearchResult = Readonly<z.infer<typeof searchResultSchema>>
 export type SearchResponse = Readonly<z.infer<typeof searchResponseSchema>>
+
+// Finite, canonical first-page keys shared by the reader and content lists.
+const commonQueries = new Set([
+  'ROS',
+  'ROS2',
+  'ROS 2',
+  'Linux',
+  'Docker',
+  'STM32',
+  'ESP32',
+  'C++',
+  'OpenCV',
+  'Python',
+  'SLAM',
+  'Qt',
+  '机器人',
+  '導航',
+  '导航',
+  '嵌入式',
+])
+export function cacheableSearch(request: SearchRequest) {
+  return (
+    !request.offset &&
+    commonQueries.has(request.query) &&
+    (request.contentType ? request.limit === 50 : [20, 21].includes(request.limit))
+  )
+}

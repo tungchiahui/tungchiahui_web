@@ -1,11 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { describeHostReleaseFailure } from '../../src/host-release/coordinator'
+import {
+  assertReleaseCapacity,
+  describeHostReleaseFailure,
+} from '../../src/host-release/coordinator'
 import {
   describeHostActionFailure,
   requiresHostConfigRebind,
 } from '../../src/host-release/provision'
 
 describe('host release diagnostics', () => {
+  it('checks non-reserved bytes and free inodes before the first image pull', () => {
+    const healthy = {
+      blocks: 16_000_000,
+      bsize: 4096,
+      bavail: 5_000_000,
+      files: 1_000_000,
+      ffree: 900_000,
+    }
+    expect(() => assertReleaseCapacity(healthy)).not.toThrow()
+    for (const stats of [
+      { bavail: 845 },
+      { bavail: 1_600_000 },
+      { ffree: 90_000 },
+      { bavail: 900_000, blocks: 2_000_000 },
+      { blocks: 0 },
+    ]) {
+      expect(() => assertReleaseCapacity({ ...healthy, ...stats })).toThrow('Insufficient')
+    }
+  })
+
   it('reports Compose failures without emitting secrets from child output or args', () => {
     const message = describeHostActionFailure(
       'docker',

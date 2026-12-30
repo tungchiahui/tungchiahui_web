@@ -26,6 +26,8 @@ import {
 } from '@/music/recovery'
 
 type MusicPlayerValue = Readonly<{
+  activate: () => void
+  activated: boolean
   currentIndex: number
   currentSong: MusicSong | null
   currentTime: number
@@ -61,6 +63,10 @@ export function useMusicPlayer(): MusicPlayerValue {
 export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode }>) {
   const t = useTranslations('Web.music')
   const locale = useLocale()
+  const [activated, setActivated] = useState(false)
+  const activate = useCallback(() => {
+    setActivated(true)
+  }, [])
   const audioRef = useRef<HTMLAudioElement>(null)
   const songsRef = useRef<readonly MusicSong[]>([])
   const indexRef = useRef(0)
@@ -242,6 +248,7 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
   }, [])
 
   useEffect(() => {
+    if (!activated) return
     const controller = new AbortController()
     let sequence = 0
     const refresh = () => {
@@ -285,16 +292,17 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
           }
         })
     }
-    const timer = window.setTimeout(refresh, 300)
+    const timer = window.setTimeout(refresh, 0)
     window.addEventListener('music-library-change', refresh)
     return () => {
       window.clearTimeout(timer)
       controller.abort()
       window.removeEventListener('music-library-change', refresh)
     }
-  }, [applySource, t])
+  }, [activated, applySource, t])
 
   useEffect(() => {
+    if (!activated) return
     const song = songs[currentIndex]
     const controller = new AbortController()
     setLyrics([])
@@ -314,6 +322,7 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
       : Promise.resolve(song.lyricSource)
     void request
       .then((raw) => {
+        if (controller.signal.aborted) return
         const lines = parseLyrics(raw)
         setLyrics(lines)
         setLyricStatus(lines.length ? '' : t('lyricsUnavailable'))
@@ -322,7 +331,7 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
         if (!controller.signal.aborted) setLyricStatus(t('lyricsUnavailable'))
       })
     return () => controller.abort()
-  }, [currentIndex, songs, t])
+  }, [activated, currentIndex, songs, t])
 
   const onError = useCallback(() => {
     if (!intentRef.current) return
@@ -379,6 +388,8 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
 
   const value = useMemo<MusicPlayerValue>(
     () => ({
+      activated,
+      activate,
       currentIndex,
       currentSong: songs[currentIndex] ?? null,
       currentTime,
@@ -403,6 +414,8 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
       toggle,
     }),
     [
+      activated,
+      activate,
       currentIndex,
       currentTime,
       duration,
@@ -453,7 +466,7 @@ export function MusicPlayerProvider({ children }: Readonly<{ children: ReactNode
           scheduleGlobalFallback()
           scheduleDeadTrack()
         }}
-        preload="auto"
+        preload="metadata"
         ref={audioRef}
       />
     </MusicPlayerContext>

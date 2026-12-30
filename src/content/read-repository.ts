@@ -253,9 +253,9 @@ export class PublicContentRepository {
   }
 
   async list(contentType: ContentType, locale: AppLocale) {
-    return this.#client.database.transaction(async (transaction) => {
+    const rows = await this.#client.database.transaction(async (transaction) => {
       await transaction.execute(this.role)
-      const rows = await transaction
+      return transaction
         .select({
           contentType: documents.contentType,
           id: documents.id,
@@ -276,10 +276,14 @@ export class PublicContentRepository {
           title: documents.title,
           // Whole-row JSON safely reads absent additive fields on the retained
           // pre-expand slot used during initial migration/rollback smoke tests.
-          translatedFields: sql<unknown>`to_jsonb(document_translations)->'translated_fields'`,
-          fieldSourceHash: sql<
-            string | null
-          >`to_jsonb(document_translations)->>'field_source_hash'`,
+          translatedFields:
+            locale === 'en-us'
+              ? sql<unknown>`to_jsonb(document_translations)->'translated_fields'`
+              : sql<null>`NULL`,
+          fieldSourceHash:
+            locale === 'en-us'
+              ? sql<string | null>`to_jsonb(document_translations)->>'field_source_hash'`
+              : sql<null>`NULL`,
         })
         .from(documents)
         .leftJoin(
@@ -297,10 +301,10 @@ export class PublicContentRepository {
           ),
         )
         .orderBy(desc(documents.sourceUpdatedAt), asc(documents.sourcePath))
-      return Object.freeze(
-        rows.map((row) => summarizePublicDocument(materializePublicDocument(row, locale))),
-      )
     })
+    return Object.freeze(
+      rows.map((row) => summarizePublicDocument(materializePublicDocument(row, locale))),
+    )
   }
 
   async findByRoute(routePath: string, locale: AppLocale) {
@@ -324,8 +328,14 @@ export class PublicContentRepository {
         sourcePath: documents.sourcePath,
         sourceUpdatedAt: documents.sourceUpdatedAt,
         title: documents.title,
-        translatedFields: sql<unknown>`to_jsonb(document_translations)->'translated_fields'`,
-        fieldSourceHash: sql<string | null>`to_jsonb(document_translations)->>'field_source_hash'`,
+        translatedFields:
+          locale === 'en-us'
+            ? sql<unknown>`to_jsonb(document_translations)->'translated_fields'`
+            : sql<null>`NULL`,
+        fieldSourceHash:
+          locale === 'en-us'
+            ? sql<string | null>`to_jsonb(document_translations)->>'field_source_hash'`
+            : sql<null>`NULL`,
       }
       const canonical = await transaction
         .select(selection)

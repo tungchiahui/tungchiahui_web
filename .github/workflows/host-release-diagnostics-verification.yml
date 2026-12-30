@@ -2,7 +2,7 @@ name: Host Release Diagnostics Verification
 
 on:
   push:
-    branches: [fix/host-release-diagnostics, fix/host-release-recovery]
+    branches: [fix/host-release-diagnostics, fix/host-release-recovery, 'verify/**']
   schedule:
     - cron: '0 20 * * *'
 
@@ -112,8 +112,32 @@ jobs:
           cache: pnpm
       - name: Install locked dependencies
         run: pnpm install --frozen-lockfile
-      - name: Production foundation, recovery and blue-green tests
-        run: pnpm run test:infra && pnpm run test:recovery
+      - name: Production foundation and blue-green tests
+        run: pnpm run test:infra
+
+  quality-recovery:
+    name: quality-recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out approved release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+      - name: Install pnpm
+        uses: pnpm/action-setup@008330803749db0355799c700092d9a85fd074e9 # v6.0.9
+        with:
+          version: 11.23.0
+          run_install: false
+      - name: Install Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Backup and recovery tests
+        run: pnpm run test:recovery
 
   quality-integration:
     name: quality-integration
@@ -171,6 +195,7 @@ jobs:
       - quality-static
       - quality-unit
       - quality-infrastructure
+      - quality-recovery
       - quality-integration
       - quality-migration
     if: always()
@@ -181,6 +206,7 @@ jobs:
         env:
           STATIC_RESULT: ${{ needs.quality-static.result }}
           UNIT_RESULT: ${{ needs.quality-unit.result }}
+          RECOVERY_RESULT: ${{ needs.quality-recovery.result }}
           INFRASTRUCTURE_RESULT: ${{ needs.quality-infrastructure.result }}
           INTEGRATION_RESULT: ${{ needs.quality-integration.result }}
           MIGRATION_RESULT: ${{ needs.quality-migration.result }}
@@ -189,6 +215,7 @@ jobs:
           set -euo pipefail
           [[ "$STATIC_RESULT" == "success" ]]
           [[ "$UNIT_RESULT" == "success" ]]
+          [[ "$RECOVERY_RESULT" == "success" ]]
           [[ "$INFRASTRUCTURE_RESULT" == "success" ]]
           [[ "$INTEGRATION_RESULT" == "success" ]]
           [[ "$MIGRATION_RESULT" == "success" ]]

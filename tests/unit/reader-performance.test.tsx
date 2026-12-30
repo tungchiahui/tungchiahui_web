@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveSection } from '@/components/reader-scroll'
+import { requestWikiCounts } from '@/components/wiki-traffic-batch'
 
 vi.mock('server-only', () => ({}))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
@@ -12,6 +14,7 @@ vi.mock('next/link', () => ({
 }))
 
 import { ContentLink } from '@/components/content-link'
+import { ReadingTools, SaveArticle } from '@/components/reading-tools'
 import { TrafficMetrics } from '@/components/traffic-metrics'
 import { materializePublicDocument, summarizePublicDocument } from '@/server/public-content'
 import { documentSummary, groupWikiDocuments } from '@/web/content-compatibility'
@@ -129,4 +132,63 @@ describe('reader work and request budgets', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(screen.getByText(/浏览量/)).toHaveTextContent('3')
   })
+})
+
+it('saves only public IDs and resolves later links against the current list', () => {
+  const id = crypto.randomUUID()
+  const key = 'read-later-v1:blog:zh-cn'
+  const view = render(<SaveArticle reading={{ id, type: 'blog', locale: 'zh-cn' }} />)
+  fireEvent.click(screen.getByRole('button', { name: 'readLater' }))
+  expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual([id])
+  view.unmount()
+  render(
+    <>
+      <a href="/blog/sample" data-reading-id={id}>
+        <h2>Example</h2>
+      </a>
+      <ReadingTools type="blog" locale="zh-cn" searching={false} />
+    </>,
+  )
+  expect(screen.getAllByText('Example')).toHaveLength(2)
+  fireEvent.click(screen.getByText('clearLater'))
+  expect(localStorage.getItem(key)).toBeNull()
+})
+
+it('cancels intent on touch scrolling', () => {
+  vi.useFakeTimers()
+  render(<ContentLink href="/wiki/scroll">Scroll</ContentLink>)
+  const link = screen.getByRole('link')
+  fireEvent.touchStart(link, { touches: [{}] })
+  fireEvent.touchMove(link)
+  act(() => vi.advanceTimersByTime(150))
+  expect(link).toHaveAttribute('data-prefetch', 'false')
+})
+
+it('coalesces public groups and omits cancelled readers', async () => {
+  vi.useFakeTimers()
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ a: 1, b: 2 }))
+  vi.stubGlobal('fetch', request)
+  const active = new AbortController()
+  const cancelled = new AbortController()
+  const a = requestWikiCounts('a', active.signal)
+  const b = requestWikiCounts('b', active.signal)
+  const c = requestWikiCounts('c', cancelled.signal).catch(() => null)
+  cancelled.abort()
+  await vi.runAllTimersAsync()
+  expect(await Promise.all([a, b, c])).toEqual([1, 2, null])
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({ wikis: ['a', 'b'] }))
+})
+
+it('resolves only unambiguous localized section names to their rendered IDs', () => {
+  const headings = [
+    { text: 'IROS', id: 'a' },
+    { text: 'ROS 2 环境', id: 'b' },
+    { text: 'ROS 1 环境', id: 'c' },
+  ]
+  expect(resolveSection('find:ROS2', headings)).toBe('b')
+  expect(resolveSection('find:环境', headings)).toBeUndefined()
+  expect(resolveSection('find:ROS', headings)).toBeUndefined()
+  expect(resolveSection('find:Qt', headings)).toBeUndefined()
+  expect(resolveSection('a', headings)).toBe('a')
 })

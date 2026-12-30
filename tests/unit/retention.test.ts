@@ -9,7 +9,9 @@ import {
   initializeControlState,
   type RecoveryBackupRecord,
 } from '../../src/control-plane/control-state'
+import * as dockerPlatform from '../../src/deployment/docker-platform'
 import {
+  createRetentionCleanupPlan,
   planBackupRetention,
   planDockerRetention,
   retentionPolicy,
@@ -19,6 +21,7 @@ import {
   retentionSchedulerActor,
   scheduledRetentionOccurrence,
 } from '../../src/maintenance/retention-schedule'
+import type { RecoveryConfiguration } from '../../src/recovery/configuration'
 import {
   type GhcrPackageVersion,
   manifestComponentReferences,
@@ -157,6 +160,110 @@ describe('audited retention policy', () => {
     )
     expect(planned.protectedReleaseShas).toHaveLength(retentionPolicy.dockerReleaseCount)
     expect(planned.delete.map((image) => image.releaseShas[0])).toEqual([shas[1]])
+  })
+
+  it('recognizes digest pulls across mirrors and keeps rollback dependencies and unknown references', () => {
+    const base = 'ghcr.io/tungchiahui/tungchiahui_web'
+    const mirror = 'hkccr.ccs.tencentyun.com/tungchiahui/tungchiahui_web'
+    const sha = (n: number) => n.toString(16).padStart(40, '0')
+    const digest = (n: number) => `sha256:${n.toString(16).padStart(64, '0')}`
+    const image = (n: number, repo: string) => ({
+      Created: n,
+      Id: digest(n + 100),
+      Labels: { 'org.opencontainers.image.revision': sha(n) },
+      RepoTags: n % 2 === 0 ? [`${repo}@${digest(n)}`] : null,
+      RepoDigests: [`${repo}@${digest(n)}`],
+    })
+    const web = Array.from({ length: 9 }, (_, i) => {
+      const item = image(i + 1, i % 2 === 0 ? base : mirror)
+      return {
+        ...item,
+        Labels: {
+          ...item.Labels,
+          'cn.tungchiahui.release.service-digest': digest(50),
+          'cn.tungchiahui.release.recovery-digest': digest(51),
+          'cn.tungchiahui.release.recovery-sha': sha(52),
+        },
+      }
+    })
+    const images = [
+      ...web,
+      image(50, `${mirror}-service`),
+      image(52, `${base}-recovery`),
+      image(53, `${base}-postgres`),
+      image(54, `${base}-pgbouncer`),
+      image(55, `${mirror}-service`),
+      image(56, `${base}-recovery`),
+      { ...image(57, base), Labels: null },
+      { ...image(58, base), RepoTags: ['other/app:latest'] },
+      { ...image(59, base), RepoTags: [`${base}:${sha(60)}`] },
+      { ...image(61, base), RepoDigests: [`${base}@invalid`] },
+      image(62, 'other/app'),
+    ]
+    const repos = [
+      base,
+      mirror,
+      `${base}-recovery`,
+      `${mirror}-service`,
+      `${base}-postgres`,
+      `${base}-pgbouncer`,
+    ]
+    const plan = (rows: unknown) =>
+      planDockerRetention(rows, [{ ImageID: digest(101) }], repos, [sha(2)])
+    // Keep invalid references without counting their untrusted labels as newer releases.
+    const valid = images.slice(0, 15)
+    expect(plan(valid).delete.map((i) => i.imageId)).toEqual([103, 104, 155, 156].map(digest))
+    expect(plan(valid.toReversed())).toEqual(plan(valid))
+    expect(plan(images).delete.map((i) => i.imageId)).toEqual([103, 104].map(digest))
+  })
+
+  it('keeps components when the retained Web manifest is missing and skips unrecognized aliases', () => {
+    const base = 'ghcr.io/tungchiahui/tungchiahui_web'
+    const digest = `sha256:${'b'.repeat(64)}`
+    const plan = planDockerRetention(
+      [
+        { Created: 1, Id: digest, RepoTags: [`${base}:${'a'.repeat(40)}`] },
+        {
+          Created: 2,
+          Id: `sha256:${'c'.repeat(64)}`,
+          RepoTags: [`${base}-service:${'d'.repeat(40)}`],
+        },
+      ],
+      [],
+      [base, `${base}-service`],
+      [],
+    )
+    expect(plan.delete).toEqual([])
+  })
+
+  it('binds Docker-only scope into the plan and never lists eligible remote generations', async () => {
+    const docker = vi
+      .spyOn(dockerPlatform, 'requestDockerJson')
+      .mockResolvedValue({ status: 200, body: [] })
+    try {
+      const input = {
+        backups: ['01', '02', '03', '04', '05'].map((month) =>
+          backup(`2026${month}01-000000F`, 'full', `2026-${month}-01T00:00:00.000Z`),
+        ),
+        deployment: { DEPLOYMENT_IMAGE_REPOSITORY: 'ghcr.io/tungchiahui/tungchiahui_web' },
+        dockerSocketPath: '/test/docker.sock',
+        evaluatedAt: new Date('2026-12-28T00:00:00Z'),
+        operations: [],
+        recovery: { replicaPolicy: 'dual' } as RecoveryConfiguration,
+        runtimeReleaseShas: [],
+      }
+      expect(planBackupRetention(input.backups, [], input.evaluatedAt).candidates).toHaveLength(1)
+      const scoped = await createRetentionCleanupPlan({ ...input, dockerOnly: true })
+      expect(scoped.backup.delete).toEqual([])
+      expect(scoped.docker.repositories).toContain(
+        'hkccr.ccs.tencentyun.com/tungchiahui/tungchiahui_web',
+      )
+      expect(scoped.docker.repositories.some((r) => r.endsWith('-postgres'))).toBe(false)
+      const ordinary = await createRetentionCleanupPlan({ ...input, backups: [] })
+      expect(scoped.planSha256).not.toBe(ordinary.planSha256)
+    } finally {
+      docker.mockRestore()
+    }
   })
 
   it('deletes GHCR versions only after 30 days and outside the newest 20 releases', () => {

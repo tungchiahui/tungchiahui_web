@@ -47,6 +47,7 @@ export type SiteCommand =
   | Readonly<{ kind: 'check' }>
   | Readonly<{
       execute: boolean
+      dockerOnly: boolean
       kind: 'retention-cleanup'
       reason: string
     }>
@@ -191,10 +192,16 @@ export function parseSiteCommand(arguments_: readonly string[]): SiteCommand {
   if (arguments_[0] === 'cleanup' && arguments_[1] === 'retention') {
     let execute = false
     let confirmed = false
+    let dockerOnly = false
     let reason = 'manual production retention cleanup'
     let index = 2
     while (index < arguments_.length) {
       const argument = arguments_[index]
+      if (argument === '--docker-only') {
+        dockerOnly = true
+        index += 1
+        continue
+      }
       if (argument === '--execute') {
         execute = true
         index += 1
@@ -222,7 +229,7 @@ export function parseSiteCommand(arguments_: readonly string[]): SiteCommand {
         'Retention cleanup execution requires --confirm RETENTION-CLEANUP-PRODUCTION',
       )
     }
-    return Object.freeze({ execute, kind: 'retention-cleanup', reason })
+    return Object.freeze({ dockerOnly, execute, kind: 'retention-cleanup', reason })
   }
 
   if (arguments_[0] === 'production' && arguments_[1] === 'secrets' && arguments_[2] === 'init') {

@@ -4,7 +4,12 @@ import { type RefObject, useEffect, useState } from 'react'
 
 import type { MarkdownHeading } from '@/web/markdown'
 
-import { animateReaderScroll, isReaderScrollKey, readerHashId } from './reader-scroll'
+import {
+  animateReaderScroll,
+  isReaderScrollKey,
+  readerHashId,
+  resolveSection,
+} from './reader-scroll'
 
 const imageSizes = new Map<string, Readonly<{ width: number; height: number }>>()
 const maximumRememberedImages = 128
@@ -80,20 +85,31 @@ export function useReaderNavigation(
           window.scrollY + heading.getBoundingClientRect().top - offset,
         ),
       )
+    // Keep binary search ordered when an article contains closed panels.
+    const visibleHeadings = () =>
+      nodes.filter((node) => !node.closest('[hidden],details:not([open])'))
+    let visible = visibleHeadings()
+    const currentHeading = () => {
+      let low = 0,
+        high = visible.length
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2)
+        const node = visible[mid]
+        if (node && node.getBoundingClientRect().top <= offset + 24) low = mid + 1
+        else high = mid
+      }
+      return visible[Math.max(0, low - 1)]
+    }
     const updateReadingPosition = () => {
-      const maximum = document.documentElement.scrollHeight - window.innerHeight
-      document.documentElement.style.setProperty(
-        '--reading-progress',
-        `${maximum <= 0 ? 100 : Math.min(100, (window.scrollY / maximum) * 100)}%`,
-      )
+      const bounds = content.getBoundingClientRect()
+      const distance = bounds.height - Math.max(0, window.innerHeight - offset)
+      const fraction =
+        distance <= 0
+          ? Number(bounds.bottom <= window.innerHeight)
+          : Math.max(0, Math.min(1, (offset - bounds.top) / distance))
+      document.documentElement.style.setProperty('--reading-progress', String(fraction * 100) + '%')
       // Keep the destination highlighted while images settle, avoiding intermediate TOC flashes.
-      const active =
-        navigation?.heading ??
-        nodes.findLast(
-          (heading) =>
-            !heading.closest('[hidden]') && heading.getBoundingClientRect().top <= offset + 24,
-        ) ??
-        nodes[0]
+      const active = navigation?.heading ?? currentHeading()
       setActiveId(active?.id)
     }
     const correctPosition = () => {
@@ -158,10 +174,17 @@ export function useReaderNavigation(
     }
     const navigateHash = () => {
       stopNavigation()
-      const id = readerHashId(window.location.hash)
+      const id = resolveSection(readerHashId(window.location.hash), headings)
       const heading = nodes.find((node) => node.id === id)
-      if (heading) navigate(heading, false, false)
-      else scheduleUpdate()
+      if (heading) {
+        if (window.location.hash.startsWith('#find:'))
+          window.history.replaceState(
+            window.history.state,
+            '',
+            '#' + encodeURIComponent(heading.id),
+          )
+        navigate(heading, false, false)
+      } else scheduleUpdate()
     }
     const onHistoryNavigation = () => {
       stopNavigation()
@@ -248,6 +271,12 @@ export function useReaderNavigation(
     motion?.addEventListener('change', onMotionChange)
     const observer =
       typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleUpdate)
+    const visibility = new MutationObserver(() => {
+      visible = visibleHeadings()
+      scheduleUpdate()
+    })
+    if (content.querySelector('.md-tabs,details'))
+      visibility.observe(content, { subtree: true, attributeFilter: ['hidden', 'open'] })
     observer?.observe(content)
     // Hero metadata (for example asynchronous traffic statistics) can move the entire reader
     // without changing the prose's own dimensions.
@@ -264,6 +293,7 @@ export function useReaderNavigation(
       cancelAnimationFrame(frame)
       cancelAnimationFrame(hashFrame)
       observer?.disconnect()
+      visibility.disconnect()
       reader.removeEventListener('click', onClick, true)
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('wheel', onUserScroll, true)

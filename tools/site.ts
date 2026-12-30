@@ -103,9 +103,9 @@ Maintenance:
     --restore-evidence-sha256 <sha256> --confirm POSTGRES-IMAGE-UPGRADE-PRODUCTION
   postgres-image retry --operation-id <held-uuid> --confirm POSTGRES-MAINTENANCE-RETRY
     --reason <approved-compensation-reason> --idempotency-key <stable-key>
-  cleanup retention
+  cleanup retention [--docker-only]
             Create and wait for an exact production dry-run plan
-  cleanup retention --execute --confirm RETENTION-CLEANUP-PRODUCTION [--reason <text>]
+  cleanup retention [--docker-only] --execute --confirm RETENTION-CLEANUP-PRODUCTION [--reason <text>]
             Re-plan, fail closed on drift, then delete only approved retained resources
 
 Translation:

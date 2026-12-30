@@ -10,13 +10,13 @@ import { z } from 'zod'
 import remarkContainers from '../content/remark-containers'
 import { projectSourceMetadataSchema } from '../projects/contracts'
 import { segmentMarkdownForTranslation } from '../translation/segmentation'
-
 import {
   contentSnapshotSchema,
   type PreparedContentDocument,
   preparedContentDocumentSchema,
 } from './contracts'
 import { legacyContentAliases } from './legacy-aliases'
+import { readingSchema } from './reading'
 
 const astNodeSchema: z.ZodType<unknown> = z.lazy(() =>
   z
@@ -53,6 +53,7 @@ const frontmatterSchema = z
     path: z.string().min(1).optional(),
     title: z.string().trim().min(1),
     project: projectSourceMetadataSchema.optional(),
+    reading: readingSchema.optional(),
     visibility: z.enum(['public', 'private']).optional(),
   })
   .strict()
@@ -200,6 +201,8 @@ function prepareDocument(
   if (contentType !== 'project' && frontmatter.project !== undefined) {
     throw new Error('Project presentation fields are only allowed in content/projects/*.md')
   }
+  if (contentType === 'project' && frontmatter.reading)
+    throw new Error('Reading metadata is limited to blog and wiki documents')
   if (contentType === 'project' && frontmatter.path !== undefined) {
     throw new Error('Project routes use the stable filename; omit frontmatter path')
   }

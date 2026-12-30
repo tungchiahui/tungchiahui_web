@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statfsSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
@@ -61,6 +61,42 @@ import { configuredTcr } from './tcr'
 /** Redacted context suitable for durable audit and the host journal. */
 export function describeHostReleaseFailure(step: string, error: unknown) {
   return { failureStep: step, ...safeErrorAttributes(error) }
+}
+
+export function assertReleaseCapacity(
+  stats: Pick<ReturnType<typeof statfsSync>, 'blocks' | 'bavail' | 'bsize' | 'files' | 'ffree'>,
+) {
+  const available = Number(stats.bavail) * Number(stats.bsize)
+  const fraction = Number(stats.bavail) / Number(stats.blocks)
+  const inodeFraction = Number(stats.files) > 0 ? Number(stats.ffree) / Number(stats.files) : 1
+  if (
+    !Number.isSafeInteger(available) ||
+    available < 4 * 1024 ** 3 ||
+    !Number.isFinite(fraction) ||
+    fraction <= 0.1 ||
+    inodeFraction <= 0.1
+  ) {
+    throw new Error('Insufficient host disk space or inodes for a new release')
+  }
+  if (fraction <= 0.25 || inodeFraction <= 0.25) {
+    console.warn(
+      JSON.stringify({
+        event: 'host_release_disk_pressure',
+        availableBytes: available,
+        availableInodes: Number(stats.ffree),
+      }),
+    )
+  }
+}
+
+function checkHostCapacity(settings: HostSettings) {
+  const roots = new Set([settings.dataRoot, settings.configRoot])
+  // In the disposable foundation the Docker daemon is outside the test container.
+  if (settings.manageSystemd) {
+    const root = runHostCommand('docker', ['info', '--format', '{{.DockerRootDir}}']).stdout.trim()
+    roots.add(z.string().startsWith('/').parse(root))
+  }
+  for (const root of roots) assertReleaseCapacity(statfsSync(root))
 }
 
 async function resolveDeploymentArtifacts(
@@ -431,6 +467,12 @@ export async function coordinateNextHostRelease(input: HostSettings, owner: stri
     const bridge = baselineRollback
       ? readHostGeneration(path, releaseShaSchema.parse(installedSha))
       : null
+    // Never block rollback or reconciliation of an already checkpointed release.
+    if (!checkpoint && operation.operationType === 'deploy') {
+      failureStep = 'disk-preflight'
+      checkHostCapacity(settings)
+      failureStep = 'resolve-artifacts'
+    }
     selected = await resolveDeploymentArtifacts(
       settings,
       repository,
