@@ -109,3 +109,18 @@ describe('PGroonga search contracts and materialization', () => {
     expect(publicSearchCachePolicy.edgeAndOpenResty).toBe('no-store')
   })
 })
+
+it('indexes tabs and alert prose without control tokens, preserving code samples', () => {
+  const input = [
+    ':::tabs group=ros',
+    '== Jazzy',
+    '> [!NOTE]',
+    '> API',
+    ':::',
+    '',
+    '```text',
+    '== syntax',
+    '```',
+  ].join('\n')
+  expect(extractSearchableMarkdown(input).body).toBe('Jazzy API == syntax')
+})

@@ -52,3 +52,12 @@ export default function remarkContainers(this: Processor) {
   data.fromMarkdownExtensions ??= []
   data.fromMarkdownExtensions.push(ast)
 }
+
+// Keep structural tokens out of article previews and the text search projection.
+// Apply only to prose leaves, never to code or destinations.
+export function extensionText(value: string) {
+  return value
+    .replace(/^:::(?:tabs(?: group=[a-zA-Z0-9_-]+)?)?\s*$/u, '')
+    .replace(/^(?::::details(?:-open)? |== )/u, '')
+    .replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*\r?\n|$)/u, '')
+}

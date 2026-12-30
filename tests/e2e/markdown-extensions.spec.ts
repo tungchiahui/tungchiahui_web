@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { diagramFormat } from '../../src/diagrams/formats'
 import { chartExample, mermaidExamples } from '../fixtures/markdown-extensions'
 import { expect, test } from './fixtures'
 
-const mixed = '/blog/2026-02-09-xin-de-todolist-jie-mian'
+const mixed = '/blog/2026-01-14-w311mi-ax300-qu-dong'
 const wiki = '/wiki/2024-10-03-docker-jiao-cheng'
 const normal = '/blog/2026-07-21-vscode-ren-wu-lan-qi-dong-codex-cha-jian-da-bu-kai'
 test('ordinary pages skip workers and a Mermaid article starts only Mermaid', async ({ page }) => {
@@ -94,7 +96,30 @@ test('isolated local engines handle diagram families and reject untrusted input'
     { data, layer: [chart, { ...chart, mark: 'line' }] },
     { data, hconcat: [chart, chart] },
   ]
+  const manual = readFileSync('docs/development/markdown-authoring.md', 'utf8')
+  const examples = Array.from(manual.matchAll(/^`{3}([\w-]+)\n([\s\S]*?)\n`{3}$/gm)).flatMap(
+    ([, lang, source]) => {
+      const engine = diagramFormat(lang ?? '')
+      return engine && source ? [{ engine, source, valid: true }] : []
+    },
+  )
+  expect(examples.length).toBeGreaterThanOrEqual(23)
   const cases = [
+    ...examples,
+    {
+      engine: 'mermaid',
+      source: 'flowchart LR\n a-->b\n click a "javascript:alert(1)"',
+      valid: false,
+    },
+    { engine: 'graphviz', source: 'graph { a [href="file:///etc/hosts"] }', valid: false },
+    {
+      engine: 'vega',
+      source: JSON.stringify({ ...chartExample, transform: [{ filter: '1' }] }),
+      valid: false,
+    },
+    { engine: 'vega', source: JSON.stringify({ ...chartExample, params: [] }), valid: false },
+    { engine: 'wavedrom', source: '{reg:[{bits:999}]}', valid: false },
+    { engine: 'wavedrom', source: "{signal:[{wave:'p.'}], __proto__:{}}", valid: false },
     ...mermaidExamples.map((source) => ({ engine: 'mermaid', source, valid: true })),
     ...specs.map((spec) => ({ engine: 'vega', source: JSON.stringify(spec), valid: true })),
     { engine: 'graphviz', source: 'graph G { a -- b }', valid: true },

@@ -89,6 +89,12 @@ describe('Public SEO', () => {
   })
 
   it('extracts readable prose without legacy components, tables, code or bare URL noise', () => {
+    expect(
+      documentSummary({
+        ...document,
+        rawMarkdown: ':::tabs group=ros\n\n== Jazzy\n\n> [!TIP]\n> Setup\n\n:::',
+      }),
+    ).toBe('Jazzy Setup')
     const rawMarkdown =
       '---\ntitle: Ignore me\n---\n\n# Heading\n\n<NuxtLink to="/tech-footprint">Old component</NuxtLink>\n\n介绍：https://example.com/path\n\n| Secret | Table |\n| --- | --- |\n| ignore | values |\n\n```ts\nconst secret = true\n```\n\nA **useful** [introduction](/wiki/intro) using `ROS2_Control`.'
     expect(documentSummary({ ...document, rawMarkdown })).toBe(

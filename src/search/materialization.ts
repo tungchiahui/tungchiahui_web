@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { z } from 'zod'
+import remarkContainers, { extensionText } from '../content/remark-containers'
 
 import {
   type ContentType,
@@ -89,7 +89,7 @@ function nodeText(nodeInput: unknown): string {
     (node.type === 'text' || node.type === 'inlineCode' || node.type === 'code') &&
     node.value !== undefined
   ) {
-    values.push(node.value)
+    values.push(node.type === 'text' ? extensionText(node.value) : node.value)
   }
   if (node.type === 'image' && node.alt !== undefined) values.push(node.alt)
   for (const child of node.children ?? []) values.push(nodeText(child))
@@ -99,7 +99,11 @@ function nodeText(nodeInput: unknown): string {
 export function extractSearchableMarkdown(markdownInput: unknown) {
   const markdown = z.string().min(1).max(10_000_000).parse(markdownInput)
   const root = markdownNodeSchema.parse(
-    unified().use(remarkParse).use(remarkFrontmatter, ['yaml']).parse(markdown),
+    unified()
+      .use(remarkParse)
+      .use(remarkContainers)
+      .use(remarkFrontmatter, ['yaml'])
+      .parse(markdown),
   )
   const headings: string[] = []
   const body: string[] = []

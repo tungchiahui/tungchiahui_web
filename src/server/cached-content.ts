@@ -33,7 +33,7 @@ export const readCachedDocument = cache(async (routePath: string, locale: AppLoc
 export const listCachedDocuments = cache(async (contentType: ContentType, locale: AppLocale) => {
   const cached = await unstable_cache(
     () => getPublicContentRepository().list(contentType, locale),
-    ['public-document-summaries', locale, contentType, await readContentVisibilityRevision()],
+    ['public-document-summaries-v2', locale, contentType, await readContentVisibilityRevision()],
     { revalidate: false, tags: [contentTypeCacheTag(contentType)] },
   )()
   return parsePublicDocumentSummaries(cached)

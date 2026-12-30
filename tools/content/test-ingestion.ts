@@ -58,7 +58,7 @@ const snapshotAFiles = [
   },
   {
     path: 'content/posts/2026-02-09-新的todolist界面.md',
-    contents: markdown(['title: 新的 todolist 界面'], mixedFixture),
+    contents: markdown(['title: 新的 todolist 界面'], '# Todo'),
   },
   {
     path: 'content/posts/2026-07-21-VSCode任务栏启动Codex插件打不开.md',
@@ -100,7 +100,10 @@ export const phase5FinalSnapshot = snapshot(commitB, [
   },
   {
     ...snapshotAFiles[1],
-    contents: markdown(['title: W311MI AX300 驱动'], '# 新博客启用'),
+    contents: markdown(
+      ['title: W311MI AX300 驱动'],
+      mixedFixture.replace('# Todo', '# 新博客启用'),
+    ),
   },
   snapshotAFiles[2],
   snapshotAFiles[3],

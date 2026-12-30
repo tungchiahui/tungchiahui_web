@@ -5,10 +5,10 @@ import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
 import { z } from 'zod'
-
 import { legacyContentAliases } from '@/content/legacy-aliases'
 import { locales } from '@/i18n/locales'
 import type { PublicDocument, PublicDocumentSummary } from '@/server/public-content'
+import remarkContainers, { extensionText } from '../content/remark-containers'
 
 const chapterOrderPattern = /^(\d{4}(?:-\d{4})*)-/
 
@@ -201,6 +201,7 @@ export function documentSummary(document: PublicDocument | PublicDocumentSummary
   const markdown = document.localizedMarkdown ?? document.rawMarkdown
   const tree = unified()
     .use(remarkParse)
+    .use(remarkContainers)
     .use(remarkFrontmatter, ['yaml'])
     .use(remarkGfm)
     .parse(markdown)
@@ -208,7 +209,8 @@ export function documentSummary(document: PublicDocument | PublicDocumentSummary
   visit(tree, 'paragraph', (paragraph: Paragraph) => {
     const parts: string[] = []
     visit(paragraph, (node) => {
-      if (node.type === 'text' || node.type === 'inlineCode') parts.push(node.value)
+      if (node.type === 'text' || node.type === 'inlineCode')
+        parts.push(node.type === 'text' ? extensionText(node.value) : node.value)
       if (node.type === 'break') parts.push(' ')
     })
     const paragraphText = parts
