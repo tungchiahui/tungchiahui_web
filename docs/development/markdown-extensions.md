@@ -8,11 +8,13 @@
 2. OpenCC 仅转换正文文本。英文语义分块可翻译面板和折叠标题，标记及组名受保护。代码、URL 和公式仍走原保护规则。内容同步只导入 Git 记忆，缺失时回退原文。没有新增同步任务、数据库迁移或在线翻译请求。结构改变的段落在下次内容物化时重新校验，旧搜索投影可通过现有 reindex 作业重建。
 3. `src/web/article-markdown.ts` 负责选择文章语言和锚点来源。服务端先执行 GFM、数学、语种转换和 remark-rehype，丢弃作者 HTML。rehype-sanitize 仅增加内部 `md-marker`。GFM 已生成 `user-content-` 前缀，避免再次加前缀破坏脚注来回链接。KaTeX 仍禁用信任模式。`src/web/markdown/containers.ts` 在同级节点中配对容器，使用固定标签及文本节点输出。不要将作者字符串拼进 HTML。
 4. `src/web/markdown/code.ts` 在清洗后读取有限的围栏元数据、校验行号区间和语言别名。图表不做语法着色，保留源文本。Shiki 按需载入语法和双主题，官方 transformers 生成行类。代码复制从展示文本获取，行号及增删标记由 CSS 绘制。目录和标题继续沿用原锚点、序号和路由规则。
-5. `src/server/cached-markdown.ts` 的键为 `rendered-article-gzip-v2`、Locale、规范路径、原文与本地化正文组合的 SHA-256。保留原路由 Tag 及 gzip 缓存。列表摘要键为 `public-document-summaries-v2`，保留内容类型 Tag 和可见性版本。更改 HTML 或摘要语义时递增相应版本，避免已同步文章继续返回旧表示。读取时不请求图表依赖。
+5. `src/server/cached-markdown.ts` 的键为 `rendered-article-gzip-v3`、Locale、规范路径、原文与本地化正文组合的 SHA-256。保留原路由 Tag 及 gzip 缓存。列表摘要键为 `public-document-summaries-v2`，保留内容类型 Tag 和可见性版本。更改 HTML 或摘要语义时递增相应版本，避免已同步文章继续返回旧表示。读取时不请求图表依赖。
 
 ## 浏览器交互和生命周期
 
 `article-reader.tsx` 在客户端挂载既有 HTML，按文章创建 AbortController。`src/components/markdown/controls.ts` 复用现有代码样式，`tabs.ts` 处理 ARIA、方向键、同组选择和隐藏标题定位。无脚本时所有面板可见。图片继续使用原预览组件。图表和代码需要保留交互、滚动和焦点，因此使用共享原生 dialog 移动原节点，关闭后还原，不复制 SVG ID。
+
+存在代码块时才加载 `toolbars.tsx`。工具栏通过 React Portal 挂载到原有代码块，复用 Lucide 与 Base UI Menu。普通菜单挂载到 body，全屏菜单挂载到当前 dialog。CSS 根据容器宽度在 620 px 切换紧凑布局。偏好键 `reader.code.wrap` 只记录换行开关，不保存源码或选区。`lines.ts` 通过事件委托管理交互行号，数字通过伪元素呈现。复制、下载和折叠统计使用增强前的源码。仅在显示行号时为每行生成按钮，上限 10000 行。
 
 仅当正文包含渲染围栏时动态导入 `diagrams.ts`。IntersectionObserver 提前 250 px 调度，隐藏的面板或折叠内容显示后才参与布局。监听根主题 class，只刷新可见图表，代次检查丢弃旧结果。普通页面滚轮保留上下滚动，全屏内才拦截滚轮和触控手势。路由切换或 Strict Mode 清理会断开观察器、移除事件、终止 Worker 并还原 DOM。分组同步只保留当前阅读器生命周期内的选择。
 

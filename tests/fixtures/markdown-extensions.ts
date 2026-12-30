@@ -64,5 +64,9 @@ export const mixedFixture = [
   fence('mermaid source-only', 'graph TD\n A-->B'),
   ':::',
   fence('graphviz', 'digraph { invalid -> }'),
+  fence(
+    'cpp title="examples/stm32/boards/stm32f407/uart_dma_controller.cpp"',
+    Array.from({ length: 86 }, (_, i) => `int counter_${i} = ${i};`).join('\n'),
+  ),
   '结尾 · End',
 ].join('\n\n')
