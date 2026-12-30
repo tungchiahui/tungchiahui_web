@@ -22,7 +22,7 @@ CV、成果列表和详情共用 CareerShell：固定纯白背景、普通文字
 
 ## 修改简历
 
-`src/personal/cv-profile.ts` 保存联系身份、照片、教育/经历/奖项的展示结构。
+`src/personal/cv-profile.ts` 保存联系身份、照片、教育/技能/经历/奖项的展示结构。
 `messages/{zh-cn,zh-hk,zh-tw,en-us}.json` 的 `Web.information` 保存固定履历文案，
 `Web.portfolio` 保存项目页面标签、状态和空状态。修改固定文案需要检查四个 Catalog，
 随 Web 发布。CV 的项目介绍来自项目正文，不在 Catalog 重复维护。
@@ -73,7 +73,7 @@ project:
 
 | 字段 | 作用 |
 | --- | --- |
-| `featured` | 默认 false；true 的项目在 CV 里优先展示 |
+| `featured` | 默认 false；true 的项目在 CV 和 Projects 里优先展示 |
 | `order` | 默认 100，非负整数；精选项目优先，同组数字小的靠前 |
 | `status` | completed / ongoing / archived，页面自动本地化标签 |
 | `tags` | 技术标识，最多 12 个；各语言保持同一标识 |
@@ -85,7 +85,7 @@ project:
 正文推荐从简介开始，用二级标题展开；页面已经提供项目主标题。
 项目不接受 `path`；既有 Blog/Wiki 的 Frontmatter 约定不变。
 `archived` 描述项目进度。
-Projects 优先按项目开始月份倒序显示，简历展示全部项目，并将精选项目排在前面。
+Projects 和简历使用同一份连续列表，按 featured 优先、order 升序排列。相同时按更新时间倒序、路径升序排列。项目周期只用于展示。
 在顶层填 `visibility: private` 可将项目在网站上展示为公开预览。标题、周期、状态、封面和
 Markdown 正文开头的首段组成预览。正文应直接从简介开始，GitHub 保留完整内容。
 预览项目也会展示明确填写的 `project.code` 链接。

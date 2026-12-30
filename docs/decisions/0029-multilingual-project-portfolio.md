@@ -34,8 +34,8 @@ CV 固定履历文案保留既有 `Web.information` 四 Locale Catalog；结构�
 不可让旧 Source Adapter 的不完整 Snapshot 覆盖新项目；已有内容与英文记忆保留以便恢复。
 未发布项目时提供四语言空状态，不注入演示/本地 Fixture 到生产。
 
-项目周期保存在作者的 `project.period`，使用起止月或 `present`。作品列表优先按开始月份
-倒序，CV 的精选顺序继续沿用 `order`。站点物化时将周期放入独立元数据字段，供现有
+项目周期保存在作者的 `project.period`，使用起止月或 `present`。作品列表和 CV 均使用
+`featured` 和 `order` 控制顺序，所有项目连续展示。站点物化时将周期放入独立元数据字段，供现有
 Web 槽位忽略该附加字段并继续读取项目。
 
 项目的 `visibility: private` 表示网站只发布预览。Worker 物化标题、首段以及预览元数据，

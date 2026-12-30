@@ -2420,15 +2420,31 @@ body:has(.career-shell) {
 .cv-section-heading a {
   font-size: 13px;
 }
-.cv-skills {
-  line-height: 2;
+.cv-skills > div {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 2px 18px;
+  line-height: 1.7;
+}
+.cv-skills > div + div {
+  margin-top: 10px;
+}
+.cv-skills dt {
+  font-weight: 600;
+}
+.cv-skills dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cv-award-group + .cv-award-group {
+  margin-top: 18px;
 }
 .cv-awards {
   list-style: disc;
   padding-left: 20px;
 }
-.cv-awards-summary {
-  margin-bottom: 8px;
+.career-shell .cv-award-group h3 {
+  margin: 0 0 6px;
 }
 .career-shell .legacy-timeline {
   display: grid;
@@ -2775,6 +2791,7 @@ a.cv-project:hover h3 {
   .cv-header h1 {
     text-align: left;
   }
+  .cv-skills > div,
   .career-shell .legacy-timeline {
     grid-template-columns: minmax(0, 1fr);
     gap: 3px;
@@ -2816,9 +2833,12 @@ a.cv-project:hover h3 {
   }
   .career-shell .cv-project,
   .career-shell .legacy-timeline,
-  .cv-awards li {
+  .cv-skills > div,
+  .cv-awards li,
+  .cv-projects > li {
     break-inside: avoid;
   }
+  .cv-section-heading,
   .career-shell h2,
   .career-shell h3 {
     break-after: avoid;

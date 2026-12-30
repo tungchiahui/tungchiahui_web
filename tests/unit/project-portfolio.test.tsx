@@ -5,7 +5,7 @@ import { contentSourcePathSchema } from '@/content/contracts'
 import { prepareContentSnapshot } from '@/content/markdown'
 import { developmentProjectFiles } from '@/database/project-seed'
 import { messagesForLocale } from '@/i18n/messages'
-import { orderedProjects, projectMetadata, projectPeriod, resumeProjects } from '@/projects/catalog'
+import { orderedProjects, projectMetadata, projectPeriod } from '@/projects/catalog'
 import { projectMetadataSchema } from '@/projects/contracts'
 import { materializeSearchProjection } from '@/search/materialization'
 import type { PublicDocument } from '@/server/public-content'
@@ -244,16 +244,29 @@ describe('Maintainable multilingual project portfolio', () => {
       '/projects/robot-navigation-fixture',
       '/projects/control-system-fixture',
     ])
-    expect(resumeProjects([...projects].reverse()).map((project) => project.routePath)).toEqual([
-      first.routePath,
-      '/projects/control-system-fixture',
-    ])
+    const recent = {
+      ...first,
+      routePath: '/projects/recent',
+      rawFrontmatter: {
+        projectPeriod: '2026-12/present',
+        project: { featured: false, order: 1 },
+      },
+    }
+    const older = {
+      ...first,
+      routePath: '/projects/older',
+      rawFrontmatter: {
+        projectPeriod: '2022-09/2024-06',
+        project: { featured: true, order: 30 },
+      },
+    }
+    expect(orderedProjects([recent, older, first])).toEqual([first, older, recent])
     const records = Array.from({ length: 6 }, (_, index) => ({
       ...first,
       routePath: `/projects/project-${index}`,
     }))
-    expect(resumeProjects(records)).toHaveLength(6)
-    expect(resumeProjects([])).toEqual([])
+    expect(orderedProjects(records)).toHaveLength(6)
+    expect(orderedProjects([])).toEqual([])
   })
 
   it('derives the shared summary from localized body prose and reuses unchanged translation blocks', () => {
@@ -333,10 +346,18 @@ describe('Maintainable multilingual project portfolio', () => {
         `/${locale}${first.routePath}`,
       )
       expect(cv.container.querySelectorAll('.cv-project')).toHaveLength(2)
+      expect(cv.container.querySelectorAll('.cv-skills dt')).toHaveLength(7)
+      expect(cv.container.querySelector('.cv-skills')).toHaveTextContent('SolidWorks')
+      expect(cv.container.querySelector('.cv-skills')).toHaveTextContent('AutoCAD')
+      expect(cv.container.textContent).not.toMatch(/OpenCV|YOLO/i)
+      expect(cv.container.querySelector('.legacy-timeline time')).toHaveTextContent('2026.09')
+      expect(cv.container.textContent).toContain('2025.06')
+      expect(cv.container.querySelectorAll('.cv-award-group')).toHaveLength(2)
       if (locale === 'en-us') expect(cv.container.textContent).not.toMatch(/[\p{Script=Han}]/u)
       cv.unmount()
       const index = render(await ProjectsPage({ context, documents: projects }))
       expect(screen.getByRole('heading', { name: copy.portfolio.title })).toBeVisible()
+      expect(index.container.querySelectorAll('.project-grid')).toHaveLength(1)
       expect(index.container.querySelectorAll('.project-card')).toHaveLength(2)
       index.unmount()
       const detail = render(

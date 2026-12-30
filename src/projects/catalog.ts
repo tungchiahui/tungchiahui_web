@@ -26,17 +26,5 @@ export function orderedProjects<Document extends PublicDocumentSummary>(
 ) {
   return documents
     .filter((document) => document.contentType === 'project')
-    .toSorted(
-      (a, b) =>
-        (projectPeriod(b) ?? '').slice(0, 7).localeCompare((projectPeriod(a) ?? '').slice(0, 7)) ||
-        compareProjectOrder(a, b),
-    )
-}
-
-export function resumeProjects<Document extends PublicDocumentSummary>(
-  documents: readonly Document[],
-) {
-  return documents
-    .filter((document) => document.contentType === 'project')
     .toSorted(compareProjectOrder)
 }

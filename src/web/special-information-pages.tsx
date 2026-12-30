@@ -4,8 +4,8 @@ import { getTranslations } from 'next-intl/server'
 import { PrintResume } from '@/components/print-resume'
 import type { AppLocale } from '@/i18n/locales'
 import type { messagesForLocale } from '@/i18n/messages'
-import { awards, cvProfile, education, experiences } from '@/personal/cv-profile'
-import { resumeProjects } from '@/projects/catalog'
+import { awardGroups, cvProfile, education, experiences, skills } from '@/personal/cv-profile'
+import { orderedProjects } from '@/projects/catalog'
 import type { PublicDocumentSummary } from '@/server/public-content'
 import { ProjectEntries } from './project-pages'
 import type { PublicRouteContext } from './routes'
@@ -207,7 +207,7 @@ export async function CvInformationPage({
 }: Readonly<{ context: PublicRouteContext; projects?: readonly PublicDocumentSummary[] }>) {
   const l = await getTranslations({ locale: context.locale, namespace: 'Web.information' })
   const t = await getTranslations({ locale: context.locale, namespace: 'Web.portfolio' })
-  const entries = resumeProjects(projects)
+  const entries = orderedProjects(projects)
   return (
     <div className="legacy-info-page cv-page">
       <header className="cv-header">
@@ -247,23 +247,31 @@ export async function CvInformationPage({
           <p className="cv-empty">{t('resumeProjectsEmpty')}</p>
         )}
       </section>
-      <TimelineSection items={experiences} l={l} title={l('experienceTitle')} />
       <TimelineSection items={education} l={l} title={l('educationTitle')} />
       <section className="cv-section">
         <h2>{l('skills')}</h2>
-        <p className="cv-skills">{l('skillsList').split(',').join(' · ')}</p>
+        <dl className="cv-skills">
+          {skills.map(([label, body]) => (
+            <div key={label}>
+              <dt>{l(label)}</dt>
+              <dd>{l(body)}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
+      <TimelineSection items={experiences} l={l} title={l('experienceTitle')} />
       <section className="cv-section">
         <h2>{l('awardsTitle')}</h2>
-        <p className="cv-awards-summary">
-          {l('metricAwards')}: {l('metricAwardsValue')} · {l('metricTraining')}:{' '}
-          {l('metricTrainingValue')}
-        </p>
-        <ul className="cv-awards">
-          {awards.map((award) => (
-            <li key={award}>{l(award)}</li>
-          ))}
-        </ul>
+        {awardGroups.map(([label, items]) => (
+          <div key={label} className="cv-award-group">
+            <h3>{l(label)}</h3>
+            <ul className="cv-awards">
+              {items.map((award) => (
+                <li key={award}>{l(award)}</li>
+              ))}
+            </ul>
+          </div>
+        ))}
       </section>
     </div>
   )

@@ -9,31 +9,46 @@ export const cvProfile = {
 } as const
 
 export const education = [
+  ['educationMasterPeriod', 'educationMasterName', 'educationMasterRole', 'educationMasterBody'],
   [
     'educationUndergraduatePeriod',
     'educationUndergraduateName',
     'educationUndergraduateRole',
     'educationUndergraduateBody',
   ],
-  ['educationMasterPeriod', 'educationMasterName', 'educationMasterRole', 'educationMasterBody'],
+] as const
+
+export const skills = [
+  ['skillProgramming', 'skillProgrammingBody'],
+  ['skillRobotics', 'skillRoboticsBody'],
+  ['skillNavigation', 'skillNavigationBody'],
+  ['skillPlanning', 'skillPlanningBody'],
+  ['skillEmbedded', 'skillEmbeddedBody'],
+  ['skillMechanical', 'skillMechanicalBody'],
+  ['skillTools', 'skillToolsBody'],
 ] as const
 
 export const experiences = [
   [
-    'experienceRoboconPeriod',
-    'experienceRoboconName',
-    'experienceRoboconRole',
-    'experienceRoboconBody',
+    'experienceSentryPeriod',
+    'experienceSentryName',
+    'experienceSentryRole',
+    'experienceSentryBody',
   ],
-  ['experienceAmrPeriod', 'experienceAmrName', 'experienceAmrRole', 'experienceAmrBody'],
   ['experienceTeamPeriod', 'experienceTeamName', 'experienceTeamRole', 'experienceTeamBody'],
 ] as const
 
-export const awards = [
-  'awardRoboconIndividualSecond',
-  'awardRoboconTeamSecond',
-  'awardRoboconTeamThird',
-  'awardRoboconIndividualThird',
-  'awardEnergy',
-  'awardSkills',
+export const awardGroups = [
+  [
+    'nationalAwards',
+    [
+      'awardRoboconIndividualSecond',
+      'awardRoboconTeamSecond',
+      'awardRoboconTeamThird',
+      'awardRoboconIndividualThird',
+      'awardEnergy',
+      'awardSkills',
+    ],
+  ],
+  ['provincialAwards', ['awardControl', 'awardDesign']],
 ] as const
