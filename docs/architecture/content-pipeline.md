@@ -4,6 +4,10 @@
 
 Markdown 内容更新必须能够在不重新构建 Next.js 应用、也不自动消耗 AI 翻译 Token 的情况下生效。
 
+Blog 和 Wiki 的容器语法在同步、翻译、搜索及服务端渲染中共享。图表围栏在数据库和翻译记忆中保留源码，
+由阅读器按需在同源 Worker 中渲染。文章缓存存储带源码的服务端 HTML。参见
+[扩展维护指南](../development/markdown-extensions.md)和[作者手册](../development/markdown-authoring.md)。
+
 ## 流程
 
 ```text

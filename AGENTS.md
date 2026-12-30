@@ -119,6 +119,9 @@ ADR 0039 允许 Owner 在生产配置中暂时停止 R2 复制；暂停期间 AL
 
 ## 5. 内容兼容性
 
+编写或修改 Blog、Wiki 前先读 [Markdown 扩展语法手册](docs/development/markdown-authoring.md)。
+图表、提示块、标签页、折叠与代码标记使用已有语法。维护渲染管线时参见[扩展维护指南](docs/development/markdown-extensions.md)。
+
 不得随意改变：
 
 - 当前 Markdown 目录结构

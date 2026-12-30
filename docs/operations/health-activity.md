@@ -86,3 +86,9 @@ docker image save "tungchiahui-health-sync:$health_sha" -o "tungchiahui-health-s
 V2 格式，并验证 AList、R2 双副本。参见 [备份与恢复](backup-and-recovery.md#统一每日-protectionadr-0026)。
 
 暂停采集可停用 `tungchiahui-health-activity-sync.timer`。应用回退沿用现有蓝绿流程，保留私有健康数据表和已记录的餐次。恢复 PostgreSQL 时继续按现有手册处理备份、会话和密码；采集配置保留在规范部署配置，必要时让站主重新授权小米。
+
+## 阅读刷新与跨日记餐
+
+- 已登录 Owner 的测量快照刷新可以带 `x-health-revision`。版本一致时返回计划和同步状态，客户端复用同版本的测量记录。版本变化或首次读取返回全量数据，失去权限时清除本地快照。身份校验和私有响应策略保持不变。
+- 同日记餐时客户端带 `x-nutrition-day`。服务端核对北京时间，返回 90 天窗口内的餐次及解析后的预设。客户端校验日期并合并到当前摘要。跨日或未声明日期时服务端返回完整活动摘要，兼容旧客户端。
+- 页面恢复可见或跨午夜时刷新活动摘要。编辑日期滑出 90 天窗口后提示重新选日，避免把过期草稿提交到另一天。回归用例见 `tests/unit/health-refresh.test.tsx` 与 `tests/e2e/health-activity.spec.ts`。

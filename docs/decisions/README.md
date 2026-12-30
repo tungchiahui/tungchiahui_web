@@ -63,3 +63,4 @@ ADR 是不可变的历史记录。
 - [ADR 0037 — 公开展示带锁的文章标题](0037-public-locked-article-titles.md)
 - [ADR 0038 — 完整健康 JSON 与每日加密副本](0038-health-json-export-and-daily-backup.md)
 - [ADR 0039 — 暂停生产 R2 备份](0039-temporary-primary-only-production-backups.md)
+- [ADR 0040 — 技术文章的本地图表与渐进增强](0040-markdown-diagram-workers.md)

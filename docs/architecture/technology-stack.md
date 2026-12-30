@@ -44,7 +44,8 @@ Renovate 不得绕过 PR 直接修改 `main`。所有升级 PR 通过现有 CI Q
 - remark
 - rehype
 - KaTeX + remark-math / rehype-katex：Blog/Wiki 服务端公式渲染；语法与 Locale/Translation 共享，字体随制品部署。详见 `../development/markdown-math.md`。
-- Shiki
+- Shiki 与 @shikijs/transformers 处理代码高亮和逐行标记。
+- Mermaid、@viz-js/viz、WaveDrom 和 Vega-Lite 使用同源模块 Worker。Vega 使用 vega-interpreter，输出经 DOMPurify 和 SVG 策略验证。见 [ADR 0040](../decisions/0040-markdown-diagram-workers.md)。
 - OpenCC
 
 ### 质量
