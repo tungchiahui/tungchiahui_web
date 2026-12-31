@@ -228,7 +228,7 @@ export async function CvInformationPage({
           </p>
         </div>
         <figure>
-          {/* biome-ignore lint/performance/noImgElement: fixed-size CV portrait served at its original resolution */}
+          {/* biome-ignore lint/performance/noImgElement: approved public CDN portrait */}
           <img alt={l('portraitAlt')} src={cvProfile.portrait} width="132" height="160" />
           <figcaption>
             {l('portraitCaption')}

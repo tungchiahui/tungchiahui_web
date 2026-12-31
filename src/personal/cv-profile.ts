@@ -5,7 +5,7 @@ export const cvProfile = {
   githubName: 'tungchiahui',
   qq: '2225279276',
   wechat: 'tungchiahui',
-  portrait: '/cv-portrait.jpg',
+  portrait: 'https://cdn.tungchiahui.cn/tungwebsite/assets/images/tungchiahui.webp',
 } as const
 
 export const education = [
