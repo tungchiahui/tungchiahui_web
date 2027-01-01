@@ -782,6 +782,13 @@
     }
   },
   "Tech": {
+    "reviewTitle": "每两周复盘一次",
+    "reviewDelivery": "交付了哪份代码、图表、演示或文稿？",
+    "reviewEvidence": "测试条件和样本量是什么？结果有哪些局限？",
+    "reviewContribution": "哪些部分由我完成？复用了什么？谁评审或使用过？",
+    "reviewGoals": "下轮各选一个科研问题、工程任务和面试薄弱点。",
+    "reviewPause": "写下一项暂时停止投入的工作。",
+    "reviewDeadline": "标出最近的汇报、竞赛、学院或招聘截止日期。",
     "stages": "学习阶段",
     "subtasks": "小任务",
     "completed": "已完成",

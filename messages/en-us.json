@@ -782,6 +782,13 @@
     }
   },
   "Tech": {
+    "reviewTitle": "Review every two weeks",
+    "reviewDelivery": "What code, chart, demo or draft did I deliver?",
+    "reviewEvidence": "What were the test conditions, sample size and limitations?",
+    "reviewContribution": "What did I build or reuse? Who reviewed or used it?",
+    "reviewGoals": "Choose one research question, one engineering task and one interview skill to improve.",
+    "reviewPause": "Name one activity to put on hold.",
+    "reviewDeadline": "Note the next deadline for a report, competition, degree requirement or application.",
     "stages": "Learning stages",
     "subtasks": "Subtasks",
     "completed": "Completed",

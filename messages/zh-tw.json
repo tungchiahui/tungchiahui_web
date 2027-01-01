@@ -782,6 +782,13 @@
     }
   },
   "Tech": {
+    "reviewTitle": "每兩週回顧一次",
+    "reviewDelivery": "交付了哪份程式碼、圖表、展示或文稿？",
+    "reviewEvidence": "測試條件和樣本數是什麼？結果有哪些限制？",
+    "reviewContribution": "哪些部分由我完成？沿用了什麼？誰審查或使用過？",
+    "reviewGoals": "下一輪各選一個研究問題、工程任務和面試弱項。",
+    "reviewPause": "寫下一項暫時停止投入的工作。",
+    "reviewDeadline": "標出最近的報告、競賽、學院或徵才截止日期。",
     "stages": "學習階段",
     "subtasks": "小任務",
     "completed": "已完成",

@@ -321,9 +321,17 @@ export function TechTracker({
                 </li>
               ))}
             </ol>
-            <p className="mt-5 text-muted-foreground text-sm leading-6">
-              {copy('routeIntro_finalGoal')}
-            </p>
+          </section>
+          <section className={`${panelClass} mt-6`} aria-label={t('reviewTitle')}>
+            <h2 className="mb-4 font-bold text-2xl">{t('reviewTitle')}</h2>
+            <ul className="grid gap-3 text-sm leading-6 sm:grid-cols-2">
+              <li>{t('reviewDelivery')}</li>
+              <li>{t('reviewEvidence')}</li>
+              <li>{t('reviewContribution')}</li>
+              <li>{t('reviewGoals')}</li>
+              <li>{t('reviewPause')}</li>
+              <li>{t('reviewDeadline')}</li>
+            </ul>
           </section>
         </>
       )}
