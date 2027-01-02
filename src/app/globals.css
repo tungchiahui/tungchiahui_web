@@ -2806,6 +2806,14 @@ a.cv-project:hover h3 {
   }
 }
 
+@media screen and (max-width: 640px) {
+  .cv-project .project-cover img {
+    width: 100%;
+    max-height: none;
+    border-radius: 6px;
+  }
+}
+
 @media print {
   @page {
     margin: 14mm;

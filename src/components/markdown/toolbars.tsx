@@ -160,7 +160,7 @@ function Toolbar({
   const [chart, setChart] = useState<ChartActions>()
   const [full, setFull] = useState(false)
   const [size, setSize] = useState(14)
-  const [numbers, setNumbers] = useState(Boolean(block.start))
+  const [numbers, setNumbers] = useState(true)
   const [range, setRange] = useState<LineRange>()
   const [fold, setFold] = useState(block.folded)
   const [feedback, setFeedback] = useState<'success' | 'failed'>()
